@@ -1,0 +1,517 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ═══════ AUTH ═══════
+model User {
+  id           String   @id @default(cuid())
+  phone        String   @unique
+  email        String?
+  name         String?
+  avatarUrl    String?
+  role         Role     @default(USER)
+  coinBalance  Int      @default(500)
+  businessName String?
+  city         String?
+  maxClients   Int      @default(25)
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  managedById String?
+  managedBy   User?    @relation("Franchise", fields: [managedById], references: [id])
+  clients     User[]   @relation("Franchise")
+
+  platforms     Platform[]
+  posts         Post[]
+  transactions  Transaction[]
+  subscription  Subscription?
+  assets        Asset[]
+  keywords      Keyword[]
+  serviceOrders ServiceOrder[]
+  whatsappLink  WhatsAppLink?
+
+  // Franchise relations
+  clientSubscriptions    ClientSubscription[] @relation("ClientSubscriptions")
+  franchiseSubscriptions ClientSubscription[] @relation("FranchiseSubscriptions")
+  franchisePayouts       Payout[]             @relation("FranchisePayouts")
+
+  // AI Growth Engine
+  growthRoadmap  GrowthRoadmap?
+  chatMessages   ChatMessage[]
+}
+
+enum Role {
+  USER
+  FRANCHISE
+  MASTER_FRANCHISE
+  ADMIN
+}
+
+model Otp {
+  id        String   @id @default(cuid())
+  phone     String
+  code      String
+  expiresAt DateTime
+  used      Boolean  @default(false)
+  createdAt DateTime @default(now())
+}
+
+model WhatsAppLink {
+  id       String   @id @default(cuid())
+  userId   String   @unique
+  waPhone  String   @unique
+  verified Boolean  @default(false)
+  linkedAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model FranchiseApplication {
+  id         String    @id @default(cuid())
+  name       String
+  phone      String
+  email      String?
+  city       String
+  experience String?
+  investment String?   // "1L_EARLY" or "5L_STANDARD"
+  status     AppStatus @default(PENDING)
+  notes      String?
+  createdAt  DateTime  @default(now())
+}
+
+enum AppStatus {
+  PENDING
+  CONTACTED
+  APPROVED
+  REJECTED
+}
+
+// ═══════ PLATFORMS ═══════
+model Platform {
+  id               String       @id @default(cuid())
+  userId           String
+  type             PlatformType
+  accessToken      String
+  refreshToken     String?
+  tokenExpiry      DateTime?
+  extAccountId     String
+  accountName      String
+  accountEmail     String?
+  pageId           String?      // Facebook Page ID (distinct from user ID)
+  pageAccessToken  String?      // Facebook Page access token (needed for posting)
+  isVerified       Boolean      @default(false)
+  connectedAt      DateTime     @default(now())
+
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  locations Location[]
+
+  @@unique([userId, type, extAccountId])
+}
+
+enum PlatformType {
+  GOOGLE
+  FACEBOOK
+  INSTAGRAM
+}
+
+model Location {
+  id              String   @id @default(cuid())
+  platformId      String
+  externalId      String
+  name            String
+  address         String
+  phone           String?
+  website         String?
+  googleReviewUrl String?
+  isVerified      Boolean  @default(false)
+  categories      String[]
+  createdAt       DateTime @default(now())
+
+  platform      Platform         @relation(fields: [platformId], references: [id], onDelete: Cascade)
+  posts         Post[]
+  reviews       Review[]
+  magicQrs      MagicQr[]
+  healthReports HealthReport[]
+  citations     Citation[]
+  autoReply     AutoReplySetting?
+
+  @@unique([platformId, externalId])
+}
+
+// ═══════ POSTS ═══════
+model Post {
+  id           String     @id @default(cuid())
+  userId       String
+  locationId   String?
+  platforms    String[]   // ["GOOGLE","FACEBOOK"]
+  mode         PostMode
+  prompt       String?
+  caption      String
+  imageUrl     String?
+  keywords     String[]
+  hashtags     String[]
+  size         String?
+  palette      String[]
+  assetsUsed   Json?
+  status       PostStatus
+  scheduledFor DateTime?
+  postedAt     DateTime?
+  externalIds  Json?
+  error        String?
+  coinsSpent   Int        @default(0)
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  user     User      @relation(fields: [userId], references: [id])
+  location Location? @relation(fields: [locationId], references: [id])
+}
+
+enum PostMode {
+  AUTO
+  MANUAL
+}
+
+enum PostStatus {
+  DRAFT
+  PENDING
+  APPROVED
+  REJECTED
+  SCHEDULED
+  POSTED
+  FAILED
+}
+
+// ═══════ REVIEWS ═══════
+model Review {
+  id          String   @id @default(cuid())
+  locationId  String
+  externalId  String   @unique
+  reviewer    String
+  reviewerImg String?
+  rating      Int
+  content     String?
+  reviewDate  DateTime
+  reply       String?
+  repliedAt   DateTime?
+  isAutoReply Boolean  @default(false)
+  createdAt   DateTime @default(now())
+
+  location Location @relation(fields: [locationId], references: [id])
+}
+
+model AutoReplySetting {
+  id         String  @id @default(cuid())
+  locationId String  @unique
+  enabled    Boolean @default(false)
+  tone       String  @default("professional")
+
+  location Location @relation(fields: [locationId], references: [id])
+}
+
+// ═══════ MAGIC QR ═══════
+model MagicQr {
+  id         String       @id @default(cuid())
+  locationId String
+  shortCode  String       @unique
+  qrImage    String
+  logoUrl    String?
+  colors     String[]
+  isPhysical Boolean      @default(false)
+  shipAddr   Json?
+  createdAt  DateTime     @default(now())
+
+  location Location     @relation(fields: [locationId], references: [id])
+  feedback QrFeedback[]
+}
+
+model QrFeedback {
+  id         String   @id @default(cuid())
+  qrId       String
+  rating     Int
+  feedback   String?
+  name       String?
+  phone      String?
+  redirected Boolean  @default(false)
+  createdAt  DateTime @default(now())
+
+  magicQr MagicQr @relation(fields: [qrId], references: [id])
+}
+
+// ═══════ GMB HEALTH ═══════
+model HealthReport {
+  id              String   @id @default(cuid())
+  locationId      String
+  overall         Int
+  profileBasics   Int
+  servicesCat     Int
+  contentQuality  Int
+  reviews         Int
+  activity        Int
+  breakdown       Json
+  recommendations Json
+  doingRight      String[]
+  pdfUrl          String?
+  generatedAt     DateTime @default(now())
+
+  location Location @relation(fields: [locationId], references: [id])
+}
+
+// ═══════ CITATIONS ═══════
+model Citation {
+  id         String         @id @default(cuid())
+  locationId String
+  directory  String
+  listingUrl String?
+  napData    Json
+  status     CitationStatus
+  syncedAt   DateTime?
+  error      String?
+  createdAt  DateTime       @default(now())
+
+  location Location @relation(fields: [locationId], references: [id])
+}
+
+enum CitationStatus {
+  PENDING
+  SYNCING
+  SYNCED
+  FAILED
+}
+
+// ═══════ ASSETS & KEYWORDS ═══════
+model Asset {
+  id        String    @id @default(cuid())
+  userId    String
+  type      AssetType
+  name      String?
+  url       String
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id])
+}
+
+enum AssetType {
+  CHARACTER
+  PRODUCT
+  UNIFORM
+  BACKGROUND
+  LOGO
+}
+
+model Keyword {
+  id           String   @id @default(cuid())
+  userId       String
+  keyword      String
+  searchVolume Int?
+  competition  String?
+  savedAt      DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@unique([userId, keyword])
+}
+
+// ═══════ MONETIZATION ═══════
+model Plan {
+  id         String  @id @default(cuid())
+  name       String  @unique
+  priceYear  Int
+  priceMonth Int?
+  postLimit  Int
+  citations  Int
+  features   String[]
+  popular    Boolean @default(false)
+  active     Boolean @default(true)
+}
+
+model Subscription {
+  id        String    @id @default(cuid())
+  userId    String    @unique
+  planId    String
+  cycle     Cycle
+  startDate DateTime
+  endDate   DateTime
+  status    SubStatus
+  postsUsed Int       @default(0)
+  citesUsed Int       @default(0)
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id])
+}
+
+enum Cycle {
+  MONTHLY
+  QUARTERLY
+  HALF_YEARLY
+  YEARLY
+}
+
+enum SubStatus {
+  ACTIVE
+  EXPIRED
+  CANCELLED
+}
+
+model Transaction {
+  id          String   @id @default(cuid())
+  userId      String
+  type        TxnType
+  amount      Int
+  coins       Int      @default(0)
+  description String
+  refId       String?
+  createdAt   DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id])
+}
+
+enum TxnType {
+  COIN_BUY
+  COIN_USE
+  COIN_TRANSFER
+  SUB_BUY
+  SERVICE_BUY
+}
+
+model ServiceOrder {
+  id          String    @id @default(cuid())
+  userId      String
+  serviceType String
+  price       Int
+  status      SvcStatus
+  details     Json?
+  orderedAt   DateTime  @default(now())
+  completedAt DateTime?
+
+  user User @relation(fields: [userId], references: [id])
+}
+
+enum SvcStatus {
+  PENDING
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+// ═══════ CLIENT SUBSCRIPTIONS (Franchise → End Client) ═══════
+model ClientSubscription {
+  id                 String          @id @default(cuid())
+  clientId           String
+  franchiseId        String
+  planName           String
+  monthlyAmount      Int             // Amount in paise (e.g., 299900 = ₹2,999)
+  razorpaySubId      String?         @unique // Razorpay subscription ID
+  razorpayCustomerId String?
+  status             ClientSubStatus @default(PENDING)
+  nextBillingDate    DateTime?
+  startDate          DateTime        @default(now())
+  endDate            DateTime?
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
+
+  client    User @relation("ClientSubscriptions", fields: [clientId], references: [id])
+  franchise User @relation("FranchiseSubscriptions", fields: [franchiseId], references: [id])
+
+  @@unique([clientId, franchiseId])
+}
+
+enum ClientSubStatus {
+  PENDING
+  ACTIVE
+  PAUSED
+  CANCELLED
+  EXPIRED
+}
+
+// ═══════ PAYOUTS (Platform → Franchise) ═══════
+model Payout {
+  id              String       @id @default(cuid())
+  franchiseId     String
+  amount          Int          // Amount in paise
+  platformShare   Int          // Platform's cut in paise
+  franchiseShare  Int          // Franchise's cut in paise
+  status          PayoutStatus @default(PENDING)
+  method          String?      // "NEFT", "UPI", "RAZORPAY_ROUTE"
+  transactionRef  String?      // Bank reference / UTR
+  periodStart     DateTime
+  periodEnd       DateTime
+  paidAt          DateTime?
+  createdAt       DateTime     @default(now())
+
+  franchise User @relation("FranchisePayouts", fields: [franchiseId], references: [id])
+}
+
+enum PayoutStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+// ═══════ AI GROWTH ENGINE ═══════
+model GrowthRoadmap {
+  id          String   @id @default(cuid())
+  userId      String   @unique
+  auditData   Json     // snapshot: { rating, reviews, unreplied, postFreq, profileScore, ... }
+  weeks       Json     // [{ week:1, title:"Foundation", tasks:[...] }]
+  progress    Int      @default(0)
+  generatedAt DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model ChatMessage {
+  id        String   @id @default(cuid())
+  userId    String
+  role      String   // "user" | "assistant"
+  content   String
+  metadata  Json?    // action buttons, audit cards, etc.
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model AgentLog {
+  id        String   @id @default(cuid())
+  userId    String
+  taskId    String
+  title     String
+  status    String   // "running" | "completed" | "failed"
+  details   String
+  phase     Int      @default(1)
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
+}
+
+// ═══════ TASK EXECUTION STATE (Bug 5 Fix) ═══════
+model TaskRun {
+  id         String        @id @default(cuid())
+  userId     String
+  taskId     String        // roadmap task ID (e.g., "w1t1")
+  taskTitle  String
+  category   String?
+  status     TaskRunStatus @default(PENDING)
+  retryCount Int           @default(0)
+  lastError  String?
+  result     String?
+  createdAt  DateTime      @default(now())
+  updatedAt  DateTime      @updatedAt
+
+  @@index([userId, status])
+  @@index([status, retryCount])
+  @@unique([userId, taskId])
+}
+
+enum TaskRunStatus {
+  PENDING
+  RUNNING
+  DONE
+  FAILED
+}
