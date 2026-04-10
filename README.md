@@ -417,7 +417,7 @@ ProRank/
 
 ## License
 
-Proprietary — © 2026 ProRank.in / Limbu AI. All rights reserved.
+Proprietary — © 2026 ProRank.in. All rights reserved.
 
 ---
 
