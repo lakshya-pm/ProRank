@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Leave a review", robots: { index: false } };
 
 /**
- * Where a shop's QR code leads.
+ * Where a business's QR code leads.
  *
  * Google does not let businesses ask only happy customers for reviews, or steer unhappy ones away
  * (https://support.google.com/contributionpolicy/answer/7400114). So this page never asks for a rating.
@@ -23,28 +23,28 @@ export default async function ReviewPage({ params }: { params: Promise<{ code: s
     const shop = await prisma.shop.findUnique({ where: { code } });
 
     if (!shop) {
-        // Codes printed before shop pages existed.
+        // Codes printed by the first version of the app.
         const old = await prisma.magicQr.findUnique({ where: { shortCode: code }, include: { location: true } });
         if (!old) notFound();
         const link = old.location.googleReviewUrl && googleLink(old.location.googleReviewUrl);
         return (
             <Shell>
                 <Signboard name={old.location.name} color="green" as="h1" />
-                {link ? <GoogleButton href={link} /> : <Note>Thank you for visiting. Please tell the shop how it was.</Note>}
+                {link ? <GoogleButton href={link} /> : <Note>Thank you for visiting. Please tell us how it was.</Note>}
             </Shell>
         );
     }
-    if (shop.status !== "LIVE") notFound();
+    if (!shop.isActive) notFound();
     const link = reviewLink(shop);
 
     return (
         <Shell>
             <TrackView shop={shop.id} type="QR_SCAN" />
-            <Signboard name={shop.name} localName={shop.localName} color={shop.signColor} as="h1" />
+            <Signboard name={shop.name} line={shop.city} color={shop.signColor} as="h1" />
             {link ? (
                 <div>
                     <p className="mb-3 text-center text-lg">
-                        How was it? Your honest review helps other buyers.
+                        How was it? Your honest review helps other customers.
                         <br />
                         <span lang="hi">कैसा लगा? आपका सच्चा रिव्यू दूसरों के काम आएगा।</span>
                     </p>
@@ -53,18 +53,18 @@ export default async function ReviewPage({ params }: { params: Promise<{ code: s
                     </TrackLink>
                 </div>
             ) : (
-                <Note>This shop has not linked its Google page yet. You can still send a message below.</Note>
+                <Note>You can send us a private note below.</Note>
             )}
             <Card>
-                <h2 className="mb-3 text-lg font-bold">Want to tell the shop something privately?</h2>
-                <MessageForm shop={shop.id} kind="FEEDBACK" />
+                <h2 className="mb-3 text-lg font-bold">Want to tell us something privately?</h2>
+                <MessageForm shop={shop.id} />
             </Card>
         </Shell>
     );
 }
 
 const googleClass =
-    "flex min-h-14 items-center justify-center gap-2 rounded-md bg-brand px-4 py-3 text-lg font-medium text-white hover:bg-brand-dark";
+    "flex min-h-14 items-center justify-center gap-2 rounded-md bg-brand px-4 py-3 text-lg font-semibold text-white hover:bg-brand-dark";
 
 function GoogleLabel() {
     return (
@@ -86,7 +86,7 @@ function Shell({ children }: { children: React.ReactNode }) {
     return (
         <main className="mx-auto min-h-screen max-w-md space-y-5 px-4 py-6">
             {children}
-            <p className="text-center text-[15px] text-quiet">Page by ProRank</p>
+            <p className="text-center text-sm text-quiet">Page by ProRank</p>
         </main>
     );
 }

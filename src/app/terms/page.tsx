@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Legal } from "@/components/legal";
-import { COIN_COSTS } from "@/lib/plans";
+import { EMAIL } from "@/components/site";
 
 export const metadata: Metadata = { title: "Terms of service" };
 
@@ -10,22 +10,16 @@ export default function TermsPage() {
             title="Terms of service"
             updated="23 December 2026"
             sections={[
-                ["What this is", ["These are the terms for using ProRank, run by Provision. By using ProRank you agree to them."]],
+                ["What this is", ["These are the terms for using ProRank, run by Provision, Mumbai. By using ProRank you agree to them."]],
                 [
                     "What ProRank does",
                     [
-                        "ProRank lists shops by market, gives each shop a page, and helps shopkeepers get reviews, write posts and see how many people contacted them.",
-                        "We do not sell the goods on shop pages. A sale is between the buyer and the shop, and the shop is responsible for its prices, stock and quality.",
-                        "We do not promise a position on Google, a number of reviews or a number of customers.",
+                        "ProRank shows where your business appears on Google Maps, and helps with your reviews, your Google profile, your posts and your WhatsApp replies.",
+                        "Google decides the order of its results. We do not promise a position, a number of reviews or a number of customers.",
+                        "Rank checks show what the lookup service saw at that moment. A real customer can see a slightly different order.",
                     ],
                 ],
-                [
-                    "Your shop page",
-                    [
-                        "List only a shop you own or are allowed to represent, and keep its details true. We check each shop before it goes live and may take a page down if it is false, illegal or misleading.",
-                        "What you upload stays yours. You let us show it on ProRank and on the accounts you connect.",
-                    ],
-                ],
+                ["Your business", ["Add only a business you own or are allowed to represent, and keep its details true. What you upload stays yours."]],
                 [
                     "Reviews",
                     [
@@ -33,26 +27,26 @@ export default function TermsPage() {
                     ],
                 ],
                 [
-                    "AI writing",
-                    ["AI can make mistakes. Check posts and replies before they go out. If you switch on automatic posting or replies, you are responsible for what is sent."],
+                    "AI writing and WhatsApp",
+                    [
+                        "AI can make mistakes. Check posts and replies before they go out. If you switch on automatic posts, replies or the WhatsApp assistant, you are responsible for what is sent and for keeping your prices and notes right.",
+                        "You need a right to message the people you message. WhatsApp's own rules apply too.",
+                    ],
                 ],
                 [
                     "Plans, coins and refunds",
                     [
-                        "Plans are paid in advance for one month or one year, and do not renew by themselves. Coins pay for AI work, for example " +
-                            COIN_COSTS.CAPTION +
-                            " for a post. Coins cannot be exchanged for money.",
-                        "If a payment went wrong or a paid feature did not work, write to support@prorank.in within 7 days and we will put it right or refund you.",
+                        "A paid plan has a setup fee, paid once, and a monthly fee, paid in advance. It does not renew by itself. Coins pay for AI work and extra checks, do not expire and cannot be exchanged for money.",
+                        "If there is no measurable improvement in your reviews, reply times or enquiries within the first 30 days, write to us and we refund the first month's fee.",
+                        "If a payment went wrong or a paid feature did not work, write to us and we will put it right or refund you.",
                     ],
                 ],
-                ["Ending", ["You can delete your account at any time. We may pause an account that breaks these terms, and will tell you why."]],
+                ["Ending", ["You can stop at any time, download your data and delete your account. We may pause an account that breaks these terms, and will tell you why."]],
                 [
                     "Responsibility and law",
-                    [
-                        "ProRank is provided as it is. As far as the law allows, our total responsibility to you is limited to what you paid us in the last 12 months. The laws of India apply.",
-                    ],
+                    ["ProRank is provided as it is. As far as the law allows, our total responsibility to you is limited to what you paid us in the last 12 months. The laws of India apply."],
                 ],
-                ["Contact", ["support@prorank.in"]],
+                ["Contact", [EMAIL]],
             ]}
         />
     );

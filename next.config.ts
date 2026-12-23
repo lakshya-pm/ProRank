@@ -38,13 +38,12 @@ const nextConfig: NextConfig = {
     async redirects() {
         const moved: [string, string][] = [
             ["/franchise", "/partners"],
-            ["/dashboard/analytics", "/dashboard/numbers"],
-            ["/dashboard/clients", "/dashboard/partner"],
-            ["/dashboard/competitors", "/dashboard/nearby"],
-            ["/dashboard/gmb-health", "/dashboard"],
+            ["/dashboard/analytics", "/dashboard/results"],
+            ["/dashboard/clients", "/dashboard/locations"],
+            ["/dashboard/competitors", "/dashboard/ranking"],
+            ["/dashboard/gmb-health", "/dashboard/profile"],
             ["/dashboard/growth", "/dashboard"],
-            ["/dashboard/keywords", "/dashboard/numbers"],
-            ["/dashboard/locations", "/dashboard/google"],
+            ["/dashboard/keywords", "/dashboard/ranking"],
             ["/dashboard/magic-qr", "/dashboard/poster"],
             ["/dashboard/settings", "/dashboard/account"],
             ["/dashboard/wallet", "/dashboard/billing"],

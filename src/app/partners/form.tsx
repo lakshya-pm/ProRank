@@ -9,7 +9,7 @@ export function PartnerForm() {
     const [error, setError] = useState("");
     if (state === "sent") return <Note className="self-start">Thank you. We have your details and will call you.</Note>;
     return (
-        <Card>
+        <Card className="text-ink">
             <form
                 className="space-y-4"
                 onSubmit={async (e) => {
@@ -28,13 +28,13 @@ export function PartnerForm() {
                 <Field label="Mobile number">
                     <input name="phone" required type="tel" autoComplete="tel" className={inputClass} />
                 </Field>
-                <Field label="City or market">
+                <Field label="City or area">
                     <input name="city" required className={inputClass} />
                 </Field>
                 <Field label="Email (optional)">
                     <input name="email" type="email" autoComplete="email" className={inputClass} />
                 </Field>
-                <Field label="How do you know this market? (optional)">
+                <Field label="How do you know the businesses there? (optional)">
                     <textarea name="about" rows={3} maxLength={1000} className={inputClass} />
                 </Field>
                 <input name="website" tabIndex={-1} autoComplete="off" aria-hidden className="hidden" />

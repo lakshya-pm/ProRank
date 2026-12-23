@@ -54,8 +54,8 @@ export function LoginForm() {
                     }}
                 >
                     <div>
-                        <h1 className="text-2xl font-bold">Sign in or add your shop</h1>
-                        <p className="text-body">We send you a code. There is no password.</p>
+                        <h1 className="text-2xl font-bold">Sign in or start free</h1>
+                        <p className="text-body">We send you a code. There is no password. Outside India, use your email.</p>
                     </div>
                     <Field label={by === "phone" ? "Mobile number" : "Email address"} key={by}>
                         <input
