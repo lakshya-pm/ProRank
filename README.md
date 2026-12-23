@@ -1,53 +1,54 @@
 # ProRank
 
-**Every shop in India's big markets, findable by what it sells.**
+**Helps a local business rank higher on Google Maps.**
 
-A buyer searches a market for "almonds" or "school bags" and sees the shops that have them. The shopkeeper gets a page, WhatsApp enquiries, a Google review poster for the counter, and posts and review replies written for them. The first market is Crawford Market, Mumbai.
+ProRank checks where a business really shows up when people nearby search for what it sells. Then it helps with the work that counts: reviews, the Google profile, regular posts, and quick answers on WhatsApp. Each week it checks again and shows what changed.
 
 <p align="center">
-  <img src="docs/market.png" alt="Crawford Market with example shops" width="72%" />
-  <img src="docs/shop.png" alt="A shop page on a phone" width="22%" />
+  <img src="docs/ranking.png" alt="A rank map: the position on Google Maps from 25 places around the business" width="72%" />
+  <img src="docs/phone-home.png" alt="The owner's home page on a phone" width="22%" />
 </p>
 
-*The shops in these pictures are made-up examples.*
+*The business in these pictures is a made-up example, and so are its numbers.*
 
 ## What it does
 
-**For buyers**
-- Search one market by product, category or wholesale
-- Shop pages with prices, opening hours, WhatsApp, call and directions
-- Ask a shop for a larger quantity, without an account
+**Ranking**
+- A map of 25 places around the business, with its real position on Google Maps at each one
+- The businesses that show up above it, with their ratings and review counts
+- A profile audit, and a short list of what to do next
+- A free check on the home page, before anyone signs up
 
-**For shopkeepers**
-- Sign in with a code by SMS or email, and add a shop in about five minutes
-- Paste a price list from WhatsApp, and every line becomes a product
-- A printable QR poster. Every customer sees the same Google review button and the same private message form, as [Google's review policy](https://support.google.com/contributionpolicy/answer/7400114) asks
-- Autopilot: a weekly post, and a reply to each Google review. Replies to unhappy customers always wait for the owner
-- A comparison with nearby shops using live Google Maps ratings
-- An assistant, in the dashboard and on WhatsApp
-- Numbers that count real visits, with the owner's own visits left out
+**Reviews**
+- A QR poster and link for the counter. Every customer sees the same Google review button and the same private note form, as [Google's review policy](https://support.google.com/contributionpolicy/answer/7400114) asks
+- A reply written for each Google review. Replies to unhappy customers always wait for the owner
 
-**For the people running a market**
-- Add a shop while standing in it, check new shops, mark the ones visited
-- Record cash and UPI payments
-- Partners who look after shops in their own market
+**WhatsApp assistant**
+- Answers the business's customers day and night, using only the catalogue, hours and notes the owner gave it
+- Hands the chat to the owner when somebody is ready to buy, is unhappy, or asks something it doesn't know
 
-AI text that contains a price or number the shopkeeper did not give is thrown away, and the coins for it are returned.
+**Posts and results**
+- Posts for Google, Facebook and Instagram, written and published on a schedule the owner picks
+- Calls, direction requests and website clicks as Google counts them, and a weekly report by email
+
+**For whoever runs ProRank**
+- Add a business while standing in it, look after several locations, and record cash and UPI payments
+- Plans in rupees and dollars, all in [`src/lib/plans.ts`](src/lib/plans.ts)
+
+Nobody can promise a position: [Google says](https://support.google.com/business/answer/7091) it can't be bought or requested. ProRank shows measured positions, or says that it has none yet. AI text that contains a price or number the owner did not give is thrown away, and the coins for it are returned.
 
 ## Built with
 
-Next.js 16, React 19, TypeScript, Tailwind CSS 4, Prisma 7 and PostgreSQL. Groq writes text, Gemini makes pictures, Razorpay takes payments.
+Next.js 16, React 19, TypeScript, Tailwind CSS 4, Prisma 7 and PostgreSQL.
 
 ```
 src/app          pages, and the API under src/app/api
-src/lib          what the app does: billing, growth plan, autopilot, Google, Meta, WhatsApp
+src/lib          what the app does: ranking, audit, growth plan, WhatsApp assistant, billing
 src/lib/http.ts  every API route goes through here: who may call it, and what it accepts
 prisma           database schema and migrations
 tests/unit       rules that need no database
 tests/app        the built app, a real database, and stand-ins for outside services
 ```
-
-Prices and plan limits are all in [`src/lib/plans.ts`](src/lib/plans.ts).
 
 ## Run it on your computer
 
@@ -55,13 +56,13 @@ You need Node 22 and PostgreSQL.
 
 ```bash
 npm install
-cp .env.example .env        # fill in DATABASE_URL
+cp .env.example .env        # fill in the "Needed" part
 npm run migrate
-npm run seed:demo           # Crawford Market with example shops
-DEMO_MODE=true npm run dev
+npm run seed:demo -- 9800000001    # a made-up clinic, owned by this mobile number
+npm run dev
 ```
 
-Open http://localhost:3000. Without an SMS or email service, sign-in codes are printed in the terminal. To see the admin page, run `npm run make-admin -- <your mobile number>`.
+Open http://localhost:3000 and sign in with that number. Without an SMS or email service, sign-in codes are printed in the terminal.
 
 ## Tests
 
@@ -74,18 +75,22 @@ The second command empties the database it is given, so its name has to end in `
 
 ## Put it online
 
-1. Set the values from [`.env.example`](.env.example) on your host. Parts without keys stay off and say so.
+1. Set the values from [`.env.example`](.env.example) on your host. Parts without keys stay off and say so in the app.
 2. Prepare the database, after taking a backup:
    - New database: `npm run migrate`
    - Database from the first version of ProRank: `npx prisma migrate resolve --applied 20260410000000_init`, then `npm run migrate`
-3. `npm run seed` adds Crawford Market, and `npm run make-admin -- <mobile number>` makes you the admin.
+3. Sign in once, then run `npm run make-admin -- <your mobile number>`.
 4. The daily job is `GET /api/cron/daily` with the header `Authorization: Bearer <CRON_SECRET>`. On Vercel, `vercel.json` already runs it each morning.
 
-| Service | What to set there |
-| --- | --- |
-| Razorpay | Automatic capture on. A webhook to `/api/payments/webhook` for `payment.captured` and `order.paid` |
-| Google Cloud | Redirect address `/api/auth/google/callback`. Reviews and posts need [approval for the Business Profile API](https://developers.google.com/my-business/content/prereqs) |
-| Meta | Redirect address `/api/auth/facebook/callback`. WhatsApp webhook `/api/whatsapp/webhook` |
+| Part | Service | What to set there |
+| --- | --- | --- |
+| Rank maps and the free check | [DataForSEO](https://dataforseo.com/pricing/google-serp/google-maps-serp-api) | API login and password. Each map is 25 paid searches |
+| Writing and the assistant | Groq | An API key |
+| Pictures for posts | Gemini | An API key |
+| Google reviews, profile, posts and results | Google Cloud | Redirect address `/api/auth/google/callback`, and [approval for the Business Profile API](https://developers.google.com/my-business/content/prereqs) |
+| Facebook, Instagram and WhatsApp | Meta | Redirect address `/api/auth/facebook/callback`. WhatsApp webhook `/api/whatsapp/webhook` |
+| Online payments | Razorpay | Automatic capture on. A webhook to `/api/payments/webhook` for `payment.captured` and `order.paid` |
+| Sign-in codes | Fast2SMS or an email account | At least one of the two |
 
 ## License
 
