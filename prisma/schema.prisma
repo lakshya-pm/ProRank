@@ -8,23 +8,27 @@ datasource db {
 
 // ═══════ AUTH ═══════
 model User {
-  id           String   @id @default(cuid())
-  phone        String   @unique
-  email        String?
-  name         String?
-  avatarUrl    String?
-  role         Role     @default(USER)
-  coinBalance  Int      @default(500)
-  businessName String?
-  city         String?
-  maxClients   Int      @default(25)
-  isActive     Boolean  @default(true)
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  id             String   @id @default(cuid())
+  phone          String   @unique
+  email          String?
+  /// True only when the owner proved the address with a login code. Email login ignores unverified addresses.
+  emailVerified  Boolean  @default(false)
+  /// Raised to sign the user out everywhere.
+  sessionVersion Int      @default(0)
+  name           String?
+  avatarUrl      String?
+  role           Role     @default(USER)
+  coinBalance    Int      @default(500)
+  businessName   String?
+  city           String?
+  maxClients     Int      @default(25)
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
 
   managedById String?
-  managedBy   User?    @relation("Franchise", fields: [managedById], references: [id])
-  clients     User[]   @relation("Franchise")
+  managedBy   User?   @relation("Franchise", fields: [managedById], references: [id])
+  clients     User[]  @relation("Franchise")
 
   platforms     Platform[]
   posts         Post[]
@@ -41,8 +45,13 @@ model User {
   franchisePayouts       Payout[]             @relation("FranchisePayouts")
 
   // AI Growth Engine
-  growthRoadmap  GrowthRoadmap?
-  chatMessages   ChatMessage[]
+  growthRoadmap GrowthRoadmap?
+  chatMessages  ChatMessage[]
+
+  // Market directory
+  shops         Shop[]         @relation("ShopOwner")
+  shopsAdded    Shop[]         @relation("ShopAddedBy")
+  paymentOrders PaymentOrder[]
 }
 
 enum Role {
@@ -58,7 +67,17 @@ model Otp {
   code      String
   expiresAt DateTime
   used      Boolean  @default(false)
+  attempts  Int      @default(0)
   createdAt DateTime @default(now())
+
+  @@index([phone, createdAt])
+}
+
+/// Fixed-window counters, shared by every server instance.
+model RateLimit {
+  key         String   @id
+  count       Int      @default(0)
+  windowStart DateTime @default(now())
 }
 
 model WhatsAppLink {
@@ -78,7 +97,7 @@ model FranchiseApplication {
   email      String?
   city       String
   experience String?
-  investment String?   // "1L_EARLY" or "5L_STANDARD"
+  investment String? // "1L_EARLY" or "5L_STANDARD"
   status     AppStatus @default(PENDING)
   notes      String?
   createdAt  DateTime  @default(now())
@@ -93,19 +112,19 @@ enum AppStatus {
 
 // ═══════ PLATFORMS ═══════
 model Platform {
-  id               String       @id @default(cuid())
-  userId           String
-  type             PlatformType
-  accessToken      String
-  refreshToken     String?
-  tokenExpiry      DateTime?
-  extAccountId     String
-  accountName      String
-  accountEmail     String?
-  pageId           String?      // Facebook Page ID (distinct from user ID)
-  pageAccessToken  String?      // Facebook Page access token (needed for posting)
-  isVerified       Boolean      @default(false)
-  connectedAt      DateTime     @default(now())
+  id              String       @id @default(cuid())
+  userId          String
+  type            PlatformType
+  accessToken     String
+  refreshToken    String?
+  tokenExpiry     DateTime?
+  extAccountId    String
+  accountName     String
+  accountEmail    String?
+  pageId          String? // Facebook Page ID (distinct from user ID)
+  pageAccessToken String? // Facebook Page access token (needed for posting)
+  isVerified      Boolean      @default(false)
+  connectedAt     DateTime     @default(now())
 
   user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
   locations Location[]
@@ -132,13 +151,14 @@ model Location {
   categories      String[]
   createdAt       DateTime @default(now())
 
-  platform      Platform         @relation(fields: [platformId], references: [id], onDelete: Cascade)
+  platform      Platform          @relation(fields: [platformId], references: [id], onDelete: Cascade)
   posts         Post[]
   reviews       Review[]
   magicQrs      MagicQr[]
   healthReports HealthReport[]
   citations     Citation[]
   autoReply     AutoReplySetting?
+  shop          Shop?
 
   @@unique([platformId, externalId])
 }
@@ -147,8 +167,9 @@ model Location {
 model Post {
   id           String     @id @default(cuid())
   userId       String
+  shopId       String?
   locationId   String?
-  platforms    String[]   // ["GOOGLE","FACEBOOK"]
+  platforms    String[] // ["GOOGLE","FACEBOOK"]
   mode         PostMode
   prompt       String?
   caption      String
@@ -169,6 +190,9 @@ model Post {
 
   user     User      @relation(fields: [userId], references: [id])
   location Location? @relation(fields: [locationId], references: [id])
+  shop     Shop?     @relation(fields: [shopId], references: [id], onDelete: SetNull)
+
+  @@index([status, scheduledFor])
 }
 
 enum PostMode {
@@ -188,18 +212,20 @@ enum PostStatus {
 
 // ═══════ REVIEWS ═══════
 model Review {
-  id          String   @id @default(cuid())
+  id          String    @id @default(cuid())
   locationId  String
-  externalId  String   @unique
+  externalId  String    @unique
   reviewer    String
   reviewerImg String?
   rating      Int
   content     String?
   reviewDate  DateTime
   reply       String?
+  /// Written by AI, waiting for the owner to approve.
+  replyDraft  String?
   repliedAt   DateTime?
-  isAutoReply Boolean  @default(false)
-  createdAt   DateTime @default(now())
+  isAutoReply Boolean   @default(false)
+  createdAt   DateTime  @default(now())
 
   location Location @relation(fields: [locationId], references: [id])
 }
@@ -215,15 +241,15 @@ model AutoReplySetting {
 
 // ═══════ MAGIC QR ═══════
 model MagicQr {
-  id         String       @id @default(cuid())
+  id         String   @id @default(cuid())
   locationId String
-  shortCode  String       @unique
+  shortCode  String   @unique
   qrImage    String
   logoUrl    String?
   colors     String[]
-  isPhysical Boolean      @default(false)
+  isPhysical Boolean  @default(false)
   shipAddr   Json?
-  createdAt  DateTime     @default(now())
+  createdAt  DateTime @default(now())
 
   location Location     @relation(fields: [locationId], references: [id])
   feedback QrFeedback[]
@@ -318,15 +344,15 @@ model Keyword {
 
 // ═══════ MONETIZATION ═══════
 model Plan {
-  id         String  @id @default(cuid())
-  name       String  @unique
+  id         String   @id @default(cuid())
+  name       String   @unique
   priceYear  Int
   priceMonth Int?
   postLimit  Int
   citations  Int
   features   String[]
-  popular    Boolean @default(false)
-  active     Boolean @default(true)
+  popular    Boolean  @default(false)
+  active     Boolean  @default(true)
 }
 
 model Subscription {
@@ -404,7 +430,7 @@ model ClientSubscription {
   clientId           String
   franchiseId        String
   planName           String
-  monthlyAmount      Int             // Amount in paise (e.g., 299900 = ₹2,999)
+  monthlyAmount      Int // Amount in paise (e.g., 299900 = ₹2,999)
   razorpaySubId      String?         @unique // Razorpay subscription ID
   razorpayCustomerId String?
   status             ClientSubStatus @default(PENDING)
@@ -430,18 +456,18 @@ enum ClientSubStatus {
 
 // ═══════ PAYOUTS (Platform → Franchise) ═══════
 model Payout {
-  id              String       @id @default(cuid())
-  franchiseId     String
-  amount          Int          // Amount in paise
-  platformShare   Int          // Platform's cut in paise
-  franchiseShare  Int          // Franchise's cut in paise
-  status          PayoutStatus @default(PENDING)
-  method          String?      // "NEFT", "UPI", "RAZORPAY_ROUTE"
-  transactionRef  String?      // Bank reference / UTR
-  periodStart     DateTime
-  periodEnd       DateTime
-  paidAt          DateTime?
-  createdAt       DateTime     @default(now())
+  id             String       @id @default(cuid())
+  franchiseId    String
+  amount         Int // Amount in paise
+  platformShare  Int // Platform's cut in paise
+  franchiseShare Int // Franchise's cut in paise
+  status         PayoutStatus @default(PENDING)
+  method         String? // "NEFT", "UPI", "RAZORPAY_ROUTE"
+  transactionRef String? // Bank reference / UTR
+  periodStart    DateTime
+  periodEnd      DateTime
+  paidAt         DateTime?
+  createdAt      DateTime     @default(now())
 
   franchise User @relation("FranchisePayouts", fields: [franchiseId], references: [id])
 }
@@ -457,8 +483,8 @@ enum PayoutStatus {
 model GrowthRoadmap {
   id          String   @id @default(cuid())
   userId      String   @unique
-  auditData   Json     // snapshot: { rating, reviews, unreplied, postFreq, profileScore, ... }
-  weeks       Json     // [{ week:1, title:"Foundation", tasks:[...] }]
+  auditData   Json // snapshot: { rating, reviews, unreplied, postFreq, profileScore, ... }
+  weeks       Json // [{ week:1, title:"Foundation", tasks:[...] }]
   progress    Int      @default(0)
   generatedAt DateTime @default(now())
   updatedAt   DateTime @updatedAt
@@ -469,9 +495,9 @@ model GrowthRoadmap {
 model ChatMessage {
   id        String   @id @default(cuid())
   userId    String
-  role      String   // "user" | "assistant"
+  role      String // "user" | "assistant"
   content   String
-  metadata  Json?    // action buttons, audit cards, etc.
+  metadata  Json? // action buttons, audit cards, etc.
   createdAt DateTime @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -480,9 +506,10 @@ model ChatMessage {
 model AgentLog {
   id        String   @id @default(cuid())
   userId    String
+  shopId    String?
   taskId    String
   title     String
-  status    String   // "running" | "completed" | "failed"
+  status    String // "running" | "completed" | "failed"
   details   String
   phase     Int      @default(1)
   createdAt DateTime @default(now())
@@ -494,7 +521,7 @@ model AgentLog {
 model TaskRun {
   id         String        @id @default(cuid())
   userId     String
-  taskId     String        // roadmap task ID (e.g., "w1t1")
+  taskId     String // roadmap task ID (e.g., "w1t1")
   taskTitle  String
   category   String?
   status     TaskRunStatus @default(PENDING)
@@ -504,9 +531,9 @@ model TaskRun {
   createdAt  DateTime      @default(now())
   updatedAt  DateTime      @updatedAt
 
+  @@unique([userId, taskId])
   @@index([userId, status])
   @@index([status, retryCount])
-  @@unique([userId, taskId])
 }
 
 enum TaskRunStatus {
@@ -514,4 +541,190 @@ enum TaskRunStatus {
   RUNNING
   DONE
   FAILED
+}
+
+// ═══════ MARKETS & SHOPS ═══════
+/// A physical market, such as Crawford Market.
+model Market {
+  id          String   @id @default(cuid())
+  slug        String   @unique
+  name        String
+  localName   String?
+  city        String
+  state       String
+  description String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+
+  shops    Shop[]
+  searches MarketSearch[]
+}
+
+/// What buyers typed into a market's search box, counted per day. No personal data.
+model MarketSearch {
+  id       String   @id @default(cuid())
+  marketId String
+  term     String
+  day      DateTime @db.Date
+  count    Int      @default(0)
+  /// Shops found the last time this was searched.
+  results  Int      @default(0)
+
+  market Market @relation(fields: [marketId], references: [id], onDelete: Cascade)
+
+  @@unique([marketId, term, day])
+}
+
+model Shop {
+  id              String     @id @default(cuid())
+  slug            String
+  /// Short code printed in the shop's QR codes. Never changes.
+  code            String     @unique
+  marketId        String
+  ownerId         String
+  addedById       String?
+  /// Linked Google Business Profile location, once the owner connects Google.
+  locationId      String?    @unique
+  name            String
+  localName       String?
+  category        String
+  description     String?
+  sellsAs         SellsAs    @default(RETAIL)
+  minOrder        String?
+  shopNumber      String?
+  lane            String?
+  landmark        String?
+  whatsapp        String?
+  phone           String?
+  languages       String[]
+  /// { mon: ["10:00","20:00"] | null, ... }
+  hours           Json?
+  photoUrl        String?
+  signColor       String     @default("green")
+  googlePlaceId   String?
+  googleReviewUrl String?
+  autoReply       Boolean    @default(false)
+  autopilot       Boolean    @default(true)
+  /// Publish autopilot's posts without waiting for approval.
+  autoPost        Boolean    @default(false)
+  lastAutopilotAt DateTime?
+  postLanguage    String     @default("English")
+  status          ShopStatus @default(DRAFT)
+  /// Set when someone from ProRank visited the shop in person.
+  visitedAt       DateTime?
+  reviewNote      String?
+  isExample       Boolean    @default(false)
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+
+  market   Market        @relation(fields: [marketId], references: [id])
+  owner    User          @relation("ShopOwner", fields: [ownerId], references: [id])
+  addedBy  User?         @relation("ShopAddedBy", fields: [addedById], references: [id])
+  location Location?     @relation(fields: [locationId], references: [id], onDelete: SetNull)
+  products Product[]
+  events   ShopEvent[]
+  messages ShopMessage[]
+  posts    Post[]
+
+  @@unique([marketId, slug])
+  @@index([marketId, status, category])
+  @@index([ownerId])
+}
+
+enum SellsAs {
+  RETAIL
+  WHOLESALE
+  BOTH
+}
+
+enum ShopStatus {
+  DRAFT
+  PENDING
+  LIVE
+  REJECTED
+  SUSPENDED
+}
+
+model Product {
+  id        String   @id @default(cuid())
+  shopId    String
+  name      String
+  localName String?
+  /// Price in paise. Empty means "ask for price".
+  price     Int?
+  unit      String?
+  photoUrl  String?
+  inStock   Boolean  @default(true)
+  sort      Int      @default(0)
+  createdAt DateTime @default(now())
+
+  shop Shop @relation(fields: [shopId], references: [id], onDelete: Cascade)
+
+  @@index([shopId, sort])
+}
+
+/// Daily totals per shop. Individual visitors are not recorded.
+model ShopEvent {
+  id     String   @id @default(cuid())
+  shopId String
+  type   String
+  day    DateTime @db.Date
+  count  Int      @default(0)
+
+  shop Shop @relation(fields: [shopId], references: [id], onDelete: Cascade)
+
+  @@unique([shopId, type, day])
+}
+
+/// Private messages from customers: feedback from the QR page and enquiries from the shop page.
+model ShopMessage {
+  id        String    @id @default(cuid())
+  shopId    String
+  kind      String
+  name      String?
+  phone     String?
+  message   String
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  shop Shop @relation(fields: [shopId], references: [id], onDelete: Cascade)
+
+  @@index([shopId, createdAt])
+}
+
+/// Small photos, used when Cloudinary is not set up.
+model Photo {
+  id        String   @id @default(cuid())
+  userId    String
+  mime      String
+  data      Bytes
+  createdAt DateTime @default(now())
+}
+
+// ═══════ PAYMENTS ═══════
+/// The server decides what an order is worth when it is created. Nothing from the browser is trusted later.
+model PaymentOrder {
+  id         String        @id @default(cuid())
+  userId     String
+  gatewayId  String?       @unique
+  paymentId  String?       @unique
+  kind       String // "COINS" | "PLAN"
+  itemId     String
+  months     Int           @default(0)
+  coins      Int           @default(0)
+  amount     Int // paise
+  method     String        @default("RAZORPAY") // or "CASH", "UPI", "BANK"
+  status     PaymentStatus @default(CREATED)
+  recordedBy String?
+  createdAt  DateTime      @default(now())
+  paidAt     DateTime?
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([userId, createdAt])
+}
+
+enum PaymentStatus {
+  CREATED
+  PAID
 }
