@@ -1,0 +1,175 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import {
+    ChartColumn,
+    CreditCard,
+    Home,
+    Inbox,
+    LogOut,
+    Menu,
+    Package,
+    PenLine,
+    Printer,
+    Search,
+    Shield,
+    Star,
+    Store,
+    Trophy,
+    UserRound,
+    Users,
+    X,
+} from "lucide-react";
+import { Logo } from "@/components/site";
+import { api } from "@/lib/client";
+import { cn } from "@/lib/utils";
+
+interface Props {
+    shops: { id: string; name: string; status: string }[];
+    activeId?: string;
+    unread: number;
+    partner: boolean;
+    admin: boolean;
+    children: React.ReactNode;
+}
+
+const MAIN = [
+    { href: "/dashboard", icon: Home, label: "Home" },
+    { href: "/dashboard/products", icon: Package, label: "Products" },
+    { href: "/dashboard/messages", icon: Inbox, label: "Messages" },
+    { href: "/dashboard/posts", icon: PenLine, label: "Posts" },
+];
+const MORE = [
+    { href: "/dashboard/shop", icon: Store, label: "Shop page" },
+    { href: "/dashboard/poster", icon: Printer, label: "QR poster" },
+    { href: "/dashboard/reviews", icon: Star, label: "Reviews" },
+    { href: "/dashboard/numbers", icon: ChartColumn, label: "Numbers" },
+    { href: "/dashboard/nearby", icon: Trophy, label: "Nearby shops" },
+    { href: "/dashboard/google", icon: Search, label: "Google & social" },
+    { href: "/dashboard/billing", icon: CreditCard, label: "Plan & coins" },
+    { href: "/dashboard/account", icon: UserRound, label: "Account" },
+];
+
+export function chooseShop(id: string) {
+    document.cookie = `prorank-shop=${id}; path=/; max-age=31536000; samesite=lax`;
+}
+
+export function Shell({ shops, activeId, unread, partner, admin, children }: Props) {
+    const path = usePathname();
+    const router = useRouter();
+    const [open, setOpen] = useState(false);
+
+    const extra = [
+        ...(partner ? [{ href: "/dashboard/partner", icon: Users, label: "Shops I look after" }] : []),
+        ...(admin ? [{ href: "/dashboard/admin", icon: Shield, label: "Admin" }] : []),
+    ];
+    const items = activeId ? [...MAIN, ...MORE, ...extra] : [...extra, MORE[MORE.length - 1]];
+
+    const row = (item: (typeof MAIN)[number]) => (
+        <Link
+            key={item.href}
+            href={item.href}
+            onClick={() => setOpen(false)}
+            aria-current={path === item.href ? "page" : undefined}
+            className={cn(
+                "flex min-h-11 items-center gap-3 rounded-md px-3",
+                path === item.href ? "bg-brand-soft font-bold text-brand-dark" : "text-ink hover:bg-ground",
+            )}
+        >
+            <item.icon className="size-5 shrink-0" aria-hidden /> {item.label}
+            {item.label === "Messages" && unread > 0 && (
+                <span className="ml-auto rounded-full bg-bad px-2 text-sm font-bold text-white">{unread}</span>
+            )}
+        </Link>
+    );
+    const picker = shops.length > 1 && (
+        <select
+            aria-label="Shop"
+            value={activeId}
+            onChange={(e) => {
+                chooseShop(e.target.value);
+                setOpen(false);
+                router.refresh();
+            }}
+            className="min-h-11 w-full rounded-md border border-line bg-paper px-2"
+        >
+            {shops.map((s) => (
+                <option key={s.id} value={s.id}>
+                    {s.name}
+                </option>
+            ))}
+        </select>
+    );
+    const signOut = (
+        <button
+            type="button"
+            className="flex min-h-11 w-full items-center gap-3 rounded-md px-3 hover:bg-ground"
+            onClick={async () => {
+                await api("/api/auth/logout", { body: {} });
+                location.href = "/";
+            }}
+        >
+            <LogOut className="size-5" aria-hidden /> Sign out
+        </button>
+    );
+
+    return (
+        <div className="lg:grid lg:grid-cols-[15rem_1fr]">
+            <aside className="no-print sticky top-0 hidden h-screen flex-col gap-1 overflow-y-auto border-r border-line bg-paper p-3 lg:flex">
+                <div className="px-3 py-3">
+                    <Logo />
+                </div>
+                {picker}
+                <nav className="flex flex-col gap-0.5 pt-2">{items.map(row)}</nav>
+                <div className="mt-auto pt-4">{signOut}</div>
+            </aside>
+
+            <div className="min-w-0 pb-24 lg:pb-10">
+                <header className="no-print flex h-14 items-center justify-between gap-3 border-b border-line bg-paper px-4 lg:hidden">
+                    <Logo />
+                    <div className="min-w-0 max-w-[60%]">
+                        {picker || <p className="truncate font-medium">{shops.find((s) => s.id === activeId)?.name}</p>}
+                    </div>
+                </header>
+                <main className="mx-auto max-w-4xl px-4 py-6">{children}</main>
+            </div>
+
+            {open && (
+                <div className="no-print fixed inset-0 z-40 overflow-y-auto bg-paper p-4 pb-24 lg:hidden">
+                    <div className="mb-2 flex items-center justify-between">
+                        <Logo />
+                        <button type="button" onClick={() => setOpen(false)} aria-label="Close menu" className="grid size-11 place-items-center">
+                            <X aria-hidden />
+                        </button>
+                    </div>
+                    <nav className="flex flex-col gap-0.5">{items.map(row)}</nav>
+                    {signOut}
+                </div>
+            )}
+            <nav
+                aria-label="Main"
+                className="no-print fixed inset-x-0 bottom-0 z-50 grid grid-flow-col auto-cols-fr border-t border-line bg-paper pb-[env(safe-area-inset-bottom)] lg:hidden"
+            >
+                {(activeId ? MAIN : []).map((item) => (
+                    <Link
+                        key={item.href}
+                        href={item.href}
+                        onClick={() => setOpen(false)}
+                        aria-current={path === item.href ? "page" : undefined}
+                        className={cn("relative flex flex-col items-center py-2 text-[13px]", path === item.href ? "font-bold text-brand" : "text-body")}
+                    >
+                        <item.icon className="size-6" aria-hidden /> {item.label}
+                        {item.label === "Messages" && unread > 0 && (
+                            <span className="absolute left-1/2 top-1 ml-1.5 rounded-full bg-bad px-1.5 text-xs font-bold text-white">{unread}</span>
+                        )}
+                    </Link>
+                ))}
+                <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="flex flex-col items-center py-2 text-[13px] text-body">
+                    <Menu className="size-6" aria-hidden /> More
+                </button>
+            </nav>
+        </div>
+    );
+}
