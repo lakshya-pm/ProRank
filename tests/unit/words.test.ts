@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { inventedNumbers } from "@/lib/ai";
 import { readIntent } from "@/lib/assistant";
-import { openNow, type Hours } from "@/lib/categories";
+import { clock } from "@/lib/categories";
+import { fullNumber, price } from "@/lib/countries";
 import { parseProductList, shopFields } from "@/lib/schemas";
 import { decryptSecret, encryptSecret, safeEqual } from "@/lib/secrets";
 import { googleLink, newShopCode, reviewLink } from "@/lib/shops";
-import { indiaDay, indianMobile, slugify } from "@/lib/utils";
+import { indiaDay, indianMobile } from "@/lib/utils";
 
 describe("price lists", () => {
     it.each([
@@ -37,13 +38,13 @@ describe("numbers the AI made up", () => {
     });
 });
 
-describe("what a shopkeeper asked for", () => {
+describe("what an owner asked for", () => {
     it.each([
         ["Hi!", "HELP"],
-        ["how many views this month", "STATS"],
-        ["How many people saw my shop?", "STATS"],
+        ["what is my rank", "RANK"],
+        ["Where do I rank?", "RANK"],
         ["show my reviews", "REVIEWS"],
-        ["any new messages?", "MESSAGES"],
+        ["Who is waiting for me?", "MESSAGES"],
         ["what should I do next", "TODO"],
         ["coins", "COINS"],
         ["post it", "PUBLISH"],
@@ -56,19 +57,25 @@ describe("what a shopkeeper asked for", () => {
 });
 
 describe("opening hours", () => {
-    const hours: Hours = { wed: ["10:00", "20:00"], thu: null };
-    // 23 December 2026 is a Wednesday. India is five and a half hours ahead of UTC.
-    it.each([
-        ["2026-12-23T04:00:00Z", false, "Opens at 10 am"],
-        ["2026-12-23T06:00:00Z", true, "Open until 8 pm"],
-        ["2026-12-23T14:30:00Z", false, "Closed now"],
-        ["2026-12-23T19:00:00Z", false, "Closed today"],
-    ])("%s", (at, open, label) => expect(openNow(hours, new Date(at))).toEqual({ open, label }));
-
-    it("says nothing when no hours are saved", () => expect(openNow({})).toBeNull());
+    it("reads times the way people say them", () => {
+        expect([clock("10:00"), clock("19:30"), clock("00:15"), clock("12:00")]).toEqual(["10 am", "7:30 pm", "12:15 am", "12 pm"]);
+    });
     it("refuses a closing time before the opening time", () => {
         expect(shopFields.shape.hours.safeParse({ mon: ["20:00", "10:00"] }).success).toBe(false);
     });
+});
+
+describe("numbers and prices of each country", () => {
+    it.each([
+        ["98000 00001", "IN", "+919800000001"],
+        ["098000 00001", "IN", "+919800000001"],
+        ["+1 (415) 555-0100", "IN", "+14155550100"],
+        ["415-555-0100", "US", "+14155550100"],
+        ["020 7946 0018", "GB", "+442079460018"],
+        ["12345", "IN", null],
+        ["hello", "US", null],
+    ])("%s in %s", (input, code, full) => expect(fullNumber(input, code)).toBe(full));
+    it("shows money the local way", () => expect([price(12_500_000, "IN"), price(1999, "GB")]).toEqual(["₹1,25,000", "£19.99"]));
 });
 
 describe("links", () => {
@@ -93,7 +100,6 @@ describe("small helpers", () => {
     it("uses the date in India", () => {
         expect(indiaDay(new Date("2026-12-23T19:00:00Z")).toISOString()).toBe("2026-12-24T00:00:00.000Z");
     });
-    it("makes web addresses", () => expect(slugify("Shree Dry Fruits & Spices!")).toBe("shree-dry-fruits-and-spices"));
     it("makes codes without look-alike letters", () => {
         for (let i = 0; i < 200; i++) expect(newShopCode()).toMatch(/^[2-9a-hjkmnp-z]{8}$/);
     });

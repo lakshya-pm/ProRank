@@ -71,19 +71,17 @@ export async function signIn(phone = newPhone(), role?: "ADMIN" | "FRANCHISE") {
     return Object.assign(visitor, { phone, id: user.id });
 }
 
-export async function market() {
-    const name = `Market ${crypto.randomBytes(5).toString("hex")}`;
-    return db.market.create({ data: { name, slug: name.toLowerCase().replace(" ", "-"), city: "Mumbai", state: "Maharashtra" } });
+/** A signed-in owner with a business that is linked to its Google listing. */
+export async function owner(fields: Record<string, unknown> = {}) {
+    const user = await signIn();
+    const { data } = await user.post("/api/shops", { name: "My Store", category: "Dentist", city: "Mumbai", ...fields });
+    const shop = await db.shop.update({
+        where: { id: data.shop.id },
+        data: { googlePlaceId: "place-mine-00001", lat: 19.1364, lng: 72.8296 },
+    });
+    return { owner: user, shop };
 }
 
-/** A signed-in shopkeeper with a shop that is already live. */
-export async function shopkeeper(fields: Record<string, unknown> = {}) {
-    const [owner, m] = await Promise.all([signIn(), market()]);
-    const { data } = await owner.post("/api/shops", { name: "My Store", category: "Dry fruits & spices", marketId: m.id, whatsapp: owner.phone, lane: "Main lane", ...fields });
-    const shop = await db.shop.update({ where: { id: data.shop.id }, data: { status: "LIVE" } });
-    return { owner, shop, market: m };
-}
-
-export const givePlan = (userId: string, planId = "shop") =>
+export const givePlan = (userId: string, planId = "full") =>
     db.subscription.create({ data: { userId, planId, cycle: "MONTHLY", status: "ACTIVE", startDate: new Date(), endDate: new Date(Date.now() + 86_400_000 * 30) } });
 export const coins = async (userId: string) => (await db.user.findUniqueOrThrow({ where: { id: userId } })).coinBalance;

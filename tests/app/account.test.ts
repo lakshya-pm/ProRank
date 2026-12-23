@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { codeFor, coins, db, newPhone, shopkeeper, signIn, Visitor } from "./client";
+import { codeFor, coins, db, newPhone, owner as newOwner, signIn, Visitor } from "./client";
 
 describe("signing in", () => {
     it("works once with the code that was sent, and gives the welcome coins once", async () => {
@@ -72,8 +72,19 @@ describe("the account page", () => {
         expect((await user.post("/api/account/contact", { phone: other.phone, code: await codeFor(other.phone) })).status).toBe(409);
     });
 
+    it("lets the owner take their data with them, without keys", async () => {
+        const { owner, shop } = await newOwner();
+        await db.shop.update({ where: { id: shop.id }, data: { waPhoneId: `id-${shop.id}`, waToken: "secret-token", conversations: { create: { customer: "919800000003", customerAt: new Date(), lines: { create: { from: "CUSTOMER", text: "Are you open?" } } } } } });
+        const res = await owner.fetch("/api/account/export");
+        expect(res.headers.get("content-disposition")).toContain("prorank-data.json");
+        const text = await res.text();
+        expect(text).toContain("Are you open?");
+        expect(text).not.toMatch(/secret-token|waToken|waPhoneId|accessToken/);
+        expect((await new Visitor().fetch("/api/account/export")).status).toBe(401);
+    });
+
     it("deletes the shop and personal details", async () => {
-        const { owner, shop } = await shopkeeper();
+        const { owner, shop } = await newOwner();
         expect((await owner.delete("/api/account", { confirm: "yes" })).status).toBe(400);
         expect((await owner.delete("/api/account", { confirm: "DELETE" })).status).toBe(200);
         expect(await db.shop.findUnique({ where: { id: shop.id } })).toBeNull();
@@ -83,18 +94,25 @@ describe("the account page", () => {
 });
 
 describe("who may do what", () => {
-    it("keeps one shopkeeper out of another's shop", async () => {
-        const [{ shop }, stranger] = await Promise.all([shopkeeper(), signIn()]);
+    it("keeps one owner out of another's business", async () => {
+        const [{ shop }, stranger] = await Promise.all([newOwner(), signIn()]);
         const product = await db.product.create({ data: { shopId: shop.id, name: "Figs" } });
         const post = await db.post.create({ data: { shopId: shop.id, userId: shop.ownerId, caption: "Hello", mode: "MANUAL", status: "DRAFT" } });
+        const chat = await db.conversation.create({ data: { shopId: shop.id, customer: "919800000002", customerAt: new Date() } });
         const answers = await Promise.all([
             stranger.patch(`/api/shops/${shop.id}`, { name: "Taken over" }),
             stranger.post(`/api/shops/${shop.id}/products`, { name: "Dates" }),
             stranger.post(`/api/shops/${shop.id}/chat`, { message: "messages" }),
             stranger.post(`/api/shops/${shop.id}/write`, { what: "description" }),
             stranger.post(`/api/shops/${shop.id}/autopilot`),
-            stranger.post(`/api/shops/${shop.id}/nearby`),
-            stranger.post(`/api/shops/${shop.id}/submit`),
+            stranger.post(`/api/shops/${shop.id}/terms`, { text: "dentist near me" }),
+            stranger.delete(`/api/shops/${shop.id}/terms`, { text: "dentist near me" }),
+            stranger.post(`/api/shops/${shop.id}/scan`, { term: "dentist near me" }),
+            stranger.patch(`/api/shops/${shop.id}/profile`, { phone: "9800000001" }),
+            stranger.post(`/api/shops/${shop.id}/agent`, { message: "hello", history: [] }),
+            stranger.call("GET", `/api/shops/${shop.id}/google`),
+            stranger.post(`/api/conversations/${chat.id}`, { action: "read" }),
+            stranger.post(`/api/conversations/${chat.id}`, { action: "reply", text: "hello" }),
             stranger.patch(`/api/shops/${shop.id}/messages`),
             stranger.patch(`/api/products/${product.id}`, { name: "x2" }),
             stranger.delete(`/api/products/${product.id}`),
@@ -107,29 +125,25 @@ describe("who may do what", () => {
     });
 
     it("keeps admin work to admins", async () => {
-        const { owner, shop } = await shopkeeper();
-        await db.shop.update({ where: { id: shop.id }, data: { status: "PENDING" } });
-        expect((await owner.patch(`/api/admin/shops/${shop.id}`, { status: "LIVE" })).status).toBe(403);
-        expect((await owner.post("/api/admin/payments", { phone: owner.phone, kind: "PLAN", itemId: "plus", method: "CASH" })).status).toBe(403);
-        expect((await owner.post("/api/admin/markets", { name: "Mine", city: "Mumbai", state: "MH" })).status).toBe(403);
+        const { owner, shop } = await newOwner();
+        expect((await owner.patch(`/api/admin/shops/${shop.id}`, { isActive: false })).status).toBe(403);
+        expect((await owner.post("/api/admin/payments", { phone: owner.phone, kind: "PLAN", itemId: "full", method: "CASH" })).status).toBe(403);
+        expect((await owner.post(`/api/shops/${shop.id}/whatsapp`, { phoneId: "123456" })).status).toBe(403);
         expect((await owner.page("/dashboard/admin")).status).toBe(404);
-        // Fields a shopkeeper must not set are ignored.
-        await owner.patch(`/api/shops/${shop.id}`, { status: "LIVE", visitedAt: new Date(), ownerId: "x", name: "Still mine" });
-        expect(await db.shop.findUnique({ where: { id: shop.id } })).toMatchObject({ status: "PENDING", visitedAt: null, ownerId: owner.id, name: "Still mine" });
+        // Fields an owner must not set are ignored.
+        await owner.patch(`/api/shops/${shop.id}`, { isActive: false, waPhoneId: "9", googlePlaceId: "other", ownerId: "x", name: "Still mine" });
+        expect(await db.shop.findUnique({ where: { id: shop.id } })).toMatchObject({ isActive: true, waPhoneId: null, googlePlaceId: "place-mine-00001", ownerId: owner.id, name: "Still mine" });
     });
 
-    it("lets a partner add a shop for a new number, but not take over an existing account", async () => {
-        const [partner, { market: m, owner }] = await Promise.all([signIn(undefined, "FRANCHISE"), shopkeeper()]);
+    it("lets a partner add a business for a new number, but not take over an existing account", async () => {
+        const [partner, { owner }] = await Promise.all([signIn(undefined, "FRANCHISE"), newOwner()]);
         const phone = newPhone();
-        const fields = { name: "Added Store", category: "Footwear", marketId: m.id, whatsapp: phone, visited: true };
+        const fields = { name: "Added Store", category: "Footwear", city: "Pune" };
         const added = await partner.post("/api/shops", { ...fields, ownerPhone: phone });
-        // Only an admin can put a shop live straight away.
-        expect(added.data.shop.status).toBe("DRAFT");
-        expect((await partner.patch(`/api/shops/${added.data.shop.id}`, { lane: "Lane 2" })).status).toBe(200);
-        expect((await partner.page("/dashboard/partner")).html).toContain("Added Store");
+        expect((await partner.patch(`/api/shops/${added.data.shop.id}`, { address: "Lane 2" })).status).toBe(200);
+        expect((await partner.page("/dashboard/locations")).html).toContain("Added Store");
         expect((await partner.post("/api/shops", { ...fields, ownerPhone: owner.phone })).status).toBe(409);
         expect((await owner.post("/api/shops", { ...fields, ownerPhone: newPhone() })).status).toBe(403);
-        const shopOwner = await signIn(phone);
-        expect((await shopOwner.page("/dashboard")).html).toContain("Added Store");
+        expect((await (await signIn(phone)).page("/dashboard")).html).toContain("Added Store");
     });
 });
