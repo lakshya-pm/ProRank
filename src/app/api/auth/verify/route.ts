@@ -28,7 +28,7 @@ export const POST = route({ access: "public", body }, async ({ body, ip }) => {
                 data: { phone: `email_${randomUUID()}`, email: body.email, emailVerified: true, coinBalance: WELCOME_COINS },
             }));
     }
-    if (!user.isActive) throw new ApiError(403, "This account is paused. Please contact support@prorank.in.");
+    if (!user.isActive) throw new ApiError(403, "This account is paused. Please contact founder@prorank.in.");
     await startSession(user);
     return { role: user.role };
 });

@@ -8,7 +8,7 @@ import { email, mobile } from "@/lib/schemas";
 const body = z.object({
     name: z.string().trim().min(2, "Enter your name").max(80),
     phone: mobile,
-    city: z.string().trim().min(2, "Enter your city or market").max(80),
+    city: z.string().trim().min(2, "Enter your city or area").max(80),
     email: z.union([z.literal("").transform(() => undefined), email]).optional(),
     about: z.string().trim().max(1000).optional(),
     website: z.string().optional(),

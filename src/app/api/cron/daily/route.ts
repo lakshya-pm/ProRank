@@ -1,10 +1,9 @@
 import prisma from "@/lib/prisma";
 import { ApiError, route } from "@/lib/http";
 import { sendWeeklyReport } from "@/lib/email";
-import { runAutopilot } from "@/lib/growth";
+import { runAutopilot, weeklyReport } from "@/lib/growth";
 import { PLANS } from "@/lib/plans";
 import { publishPost } from "@/lib/publish";
-import { eventTotals } from "@/lib/shops";
 import { daysAgo, indiaDay } from "@/lib/utils";
 
 export const maxDuration = 300;
@@ -35,11 +34,11 @@ export const GET = route({ access: "cron" }, async () => {
 
     // Shops that have waited longest go first, so a full day is picked up the next day.
     let autopilot = 0;
-    const paid = Object.entries(PLANS).filter(([, p]) => p.autopilot).map(([id]) => id);
+    const paid = Object.entries(PLANS).filter(([, p]) => p.replies).map(([id]) => id);
     const shops = await prisma.shop.findMany({
         where: {
             autopilot: true,
-            status: "LIVE",
+            isActive: true,
             isExample: false,
             owner: { isActive: true, subscription: { status: "ACTIVE", endDate: { gt: now }, planId: { in: paid } } },
         },
@@ -60,27 +59,18 @@ export const GET = route({ access: "cron" }, async () => {
     let reports = 0;
     if (indiaDay(now).getUTCDay() === 1) {
         const readers = await prisma.shop.findMany({
-            where: { status: "LIVE", isExample: false, owner: { emailVerified: true, isActive: true } },
-            include: { owner: { select: { email: true } } },
+            where: { isActive: true, isExample: false, owner: { emailVerified: true, isActive: true } },
+            include: { products: true, owner: { select: { email: true } } },
         });
         for (const shop of readers) {
             if (!timeLeft()) break;
-            const { current: c } = await eventTotals(shop.id, 7);
-            const [messages, drafts] = await Promise.all([
-                prisma.shopMessage.count({ where: { shopId: shop.id, readAt: null } }),
-                prisma.post.count({ where: { shopId: shop.id, status: "DRAFT" } }),
-            ]);
-            const sent = await sendWeeklyReport(shop.owner.email!, shop.name, {
-                views: c.PAGE_VIEW,
-                contacts: c.WHATSAPP_TAP + c.CALL_TAP + c.DIRECTIONS_TAP,
-                scans: c.QR_SCAN,
-                messages,
-                drafts,
-            });
+            const sent = await sendWeeklyReport(shop.owner.email!, shop.name, await weeklyReport(shop));
             if (sent) reports++;
         }
     }
 
+    // Google allows keeping its content for 30 days at most. Reviews that were not refreshed in time are dropped.
+    await prisma.review.deleteMany({ where: { syncedAt: { lt: daysAgo(28) } } });
     await prisma.otp.deleteMany({ where: { createdAt: { lt: daysAgo(2) } } });
     await prisma.rateLimit.deleteMany({ where: { windowStart: { lt: daysAgo(2) } } });
     return { published, autopilot, waiting: shops.length - autopilot, reports };

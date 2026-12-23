@@ -14,5 +14,5 @@ export const GET = route({ access: "user" }, async () => {
         response_type: "code",
         state: await newState("facebook"),
     });
-    return NextResponse.redirect(`https://www.facebook.com/v21.0/dialog/oauth?${params}`);
+    return NextResponse.redirect(`https://www.facebook.com/v26.0/dialog/oauth?${params}`);
 });

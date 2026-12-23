@@ -6,7 +6,7 @@ import { encryptSecret } from "@/lib/secrets";
 import { stateMatches } from "@/lib/oauth-state";
 import { listLocations } from "@/lib/google";
 
-const back = (result: string) => NextResponse.redirect(`${appUrl()}/dashboard/google?result=${result}`);
+const back = (result: string) => NextResponse.redirect(`${appUrl()}/dashboard/connections?result=${result}`);
 
 export const GET = route({ access: "user" }, async ({ user, query }) => {
     if (!(await stateMatches("google", query.get("state")))) return back("expired");

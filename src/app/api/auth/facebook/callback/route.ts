@@ -5,7 +5,7 @@ import { appUrl, endpoints } from "@/lib/env";
 import { encryptSecret } from "@/lib/secrets";
 import { stateMatches } from "@/lib/oauth-state";
 
-const back = (result: string) => NextResponse.redirect(`${appUrl()}/dashboard/google?result=${result}`);
+const back = (result: string) => NextResponse.redirect(`${appUrl()}/dashboard/connections?result=${result}`);
 
 async function graph(path: string, params: Record<string, string>) {
     const res = await fetch(`${endpoints.graph()}/${path}?${new URLSearchParams(params)}`, {

@@ -23,7 +23,7 @@ export const POST = route({ access: "user", body }, async ({ user, params, body 
         await publishReply(review.id, body.reply);
         return {};
     }
-    const shop = await prisma.shop.findUniqueOrThrow({ where: { id }, include: { market: true, products: true } });
+    const shop = await prisma.shop.findUniqueOrThrow({ where: { id }, include: { products: true } });
     const reply = await withCoins(shop.ownerId, COIN_COSTS.REPLY, `Reply to ${review.reviewer}`, () =>
         writeReply(shopFacts(shop), { rating: review.rating, text: review.content || "", reviewer: review.reviewer }),
     );

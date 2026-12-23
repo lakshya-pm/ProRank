@@ -4,28 +4,31 @@ import prisma from "@/lib/prisma";
 import { ApiError, route } from "@/lib/http";
 import { isAdmin, isPartner } from "@/lib/auth";
 import { activePlan } from "@/lib/billing";
+import { fullNumber } from "@/lib/countries";
 import { PLANS, WELCOME_COINS } from "@/lib/plans";
-import { newShop } from "@/lib/schemas";
-import { newShopCode, uniqueSlug } from "@/lib/shops";
+import { listingFields } from "@/lib/scans";
+import { contactNumbers, newShop } from "@/lib/schemas";
+import { newShopCode } from "@/lib/shops";
+import { readListing } from "@/lib/ticket";
 
 /**
- * Creates a shop. A shopkeeper makes their own.
- * A partner or admin can make one for a shopkeeper by phone number; that person owns it as soon as they sign in.
+ * Adds a business. Owners add their own.
+ * A partner or admin can add one for its owner by phone number; that person owns it as soon as they sign in.
  */
 export const POST = route({ access: "user", body: newShop }, async ({ user, body }) => {
-    const { marketId, ownerPhone, visited, hours, ...fields } = body;
-    const market = await prisma.market.findFirst({ where: { id: marketId, isActive: true } });
-    if (!market) throw new ApiError(400, "Choose a market from the list");
+    const { ownerPhone, ticket, term, hours, ...fields } = body;
+    const country = fields.country || "IN";
+    const listing = ticket ? await readListing(ticket) : null;
 
     let ownerId = user.id;
     if (ownerPhone && ownerPhone !== user.phone) {
-        if (!isPartner(user)) throw new ApiError(403, "Only partners can add shops for other people");
+        if (!isPartner(user)) throw new ApiError(403, "Only partners can add a business for someone else");
         const existing = await prisma.user.findUnique({ where: { phone: ownerPhone } });
         if (existing && existing.managedById !== user.id && !isAdmin(user)) {
-            throw new ApiError(409, "This number already has an account. Ask the shopkeeper to sign in and add the shop.");
+            throw new ApiError(409, "This number already has an account. Ask the owner to sign in and add the business.");
         }
         if (!existing && !isAdmin(user) && (await prisma.user.count({ where: { managedById: user.id } })) >= user.maxClients) {
-            throw new ApiError(403, `You can look after up to ${user.maxClients} shopkeepers`);
+            throw new ApiError(403, `You can look after up to ${user.maxClients} owners`);
         }
         const owner =
             existing ??
@@ -35,20 +38,27 @@ export const POST = route({ access: "user", body: newShop }, async ({ user, body
 
     const plan = PLANS[(await activePlan(ownerId)).id];
     if ((await prisma.shop.count({ where: { ownerId } })) >= plan.shops) {
-        throw new ApiError(402, `The ${plan.name} plan has room for ${plan.shops} shop${plan.shops === 1 ? "" : "s"}`);
+        throw new ApiError(402, `The ${plan.name} plan covers ${plan.shops} location${plan.shops === 1 ? "" : "s"}`);
     }
 
     const data: Prisma.ShopUncheckedCreateInput = {
-        ...fields,
+        // What Google already shows is used until the owner says otherwise.
+        ...(listing && {
+            googlePlaceId: listing.placeId,
+            lat: listing.lat,
+            lng: listing.lng,
+            address: listing.address || null,
+            phone: listing.phone && fullNumber(listing.phone, country),
+            website: listing.website,
+            ...listingFields(listing),
+        }),
+        ...contactNumbers(fields, country),
         hours: hours ?? P.DbNull,
-        marketId,
         ownerId,
         addedById: ownerId === user.id ? null : user.id,
-        slug: await uniqueSlug(marketId, body.name),
         code: newShopCode(),
-        // An admin standing in the shop has already checked it.
-        ...(isAdmin(user) && visited ? { status: "LIVE", visitedAt: new Date() } : {}),
+        ...(term ? { terms: { create: { text: term } } } : {}),
     };
     const shop = await prisma.shop.create({ data });
-    return { shop: { id: shop.id, slug: shop.slug, code: shop.code, status: shop.status } };
+    return { shop: { id: shop.id, code: shop.code } };
 });

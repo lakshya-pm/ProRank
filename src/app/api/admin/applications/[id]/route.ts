@@ -3,7 +3,7 @@ import prisma from "@/lib/prisma";
 import { ApiError, route } from "@/lib/http";
 import { indianMobile } from "@/lib/utils";
 
-/** Approving an application lets that phone number add shops for other shopkeepers. */
+/** Approving an application lets that phone number add businesses for their owners. */
 export const PATCH = route(
     { access: "admin", body: z.object({ status: z.enum(["CONTACTED", "APPROVED", "REJECTED"]) }) },
     async ({ params, body }) => {
