@@ -1,26 +1,23 @@
 import { NextResponse } from "next/server";
+import { ApiError, route } from "@/lib/http";
+import { appUrl, configured } from "@/lib/env";
+import { newState } from "@/lib/oauth-state";
 
-const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID!;
 const SCOPES = [
     "https://www.googleapis.com/auth/business.manage",
     "https://www.googleapis.com/auth/userinfo.email",
-    "https://www.googleapis.com/auth/userinfo.profile",
 ].join(" ");
 
-export async function GET() {
-    const redirectUri = `${(process.env.NEXT_PUBLIC_APP_URL || '').trim()}/api/auth/google/callback`;
-
+export const GET = route({ access: "user" }, async () => {
+    if (!configured.google()) throw new ApiError(503, "Connecting Google is not set up yet");
     const params = new URLSearchParams({
-        client_id: GOOGLE_CLIENT_ID,
-        redirect_uri: redirectUri,
+        client_id: process.env.GOOGLE_CLIENT_ID!,
+        redirect_uri: `${appUrl()}/api/auth/google/callback`,
         response_type: "code",
         scope: SCOPES,
         access_type: "offline",
         prompt: "consent",
-        state: "google_oauth_state", // In production, use a random state for CSRF protection
+        state: await newState("google"),
     });
-
-    return NextResponse.redirect(
-        `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`
-    );
-}
+    return NextResponse.redirect(`https://accounts.google.com/o/oauth2/v2/auth?${params}`);
+});

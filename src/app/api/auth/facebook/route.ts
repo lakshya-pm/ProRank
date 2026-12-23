@@ -1,27 +1,18 @@
 import { NextResponse } from "next/server";
+import { ApiError, route } from "@/lib/http";
+import { appUrl, configured } from "@/lib/env";
+import { newState } from "@/lib/oauth-state";
 
-const META_APP_ID = process.env.META_APP_ID!;
-const SCOPES = [
-    "pages_show_list",
-    "pages_read_engagement",
-    "pages_manage_posts",
-    "pages_read_user_content",
-    "instagram_basic",
-    "instagram_content_publish",
-].join(",");
+const SCOPES = "pages_show_list,pages_read_engagement,pages_manage_posts,instagram_basic,instagram_content_publish";
 
-export async function GET() {
-    const redirectUri = `${(process.env.NEXT_PUBLIC_APP_URL || '').trim()}/api/auth/facebook/callback`;
-
+export const GET = route({ access: "user" }, async () => {
+    if (!configured.meta()) throw new ApiError(503, "Connecting Facebook is not set up yet");
     const params = new URLSearchParams({
-        client_id: META_APP_ID,
-        redirect_uri: redirectUri,
+        client_id: process.env.META_APP_ID!,
+        redirect_uri: `${appUrl()}/api/auth/facebook/callback`,
         scope: SCOPES,
         response_type: "code",
-        state: "facebook_oauth_state",
+        state: await newState("facebook"),
     });
-
-    return NextResponse.redirect(
-        `https://www.facebook.com/v21.0/dialog/oauth?${params.toString()}`
-    );
-}
+    return NextResponse.redirect(`https://www.facebook.com/v21.0/dialog/oauth?${params}`);
+});

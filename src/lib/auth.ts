@@ -1,72 +1,60 @@
 import { SignJWT, jwtVerify } from "jose";
 import { cookies } from "next/headers";
-import { NextResponse } from "next/server";
+import type { User } from "@prisma/client";
+import prisma from "./prisma";
+import { isProd, jwtSecret } from "./env";
 
-const JWT_SECRET = new TextEncoder().encode(
-    process.env.JWT_SECRET || "prorank-secret"
-);
+const COOKIE = "prorank-session";
+const ISSUER = "prorank";
+const DAYS = 30;
 
-export interface JWTPayload {
-    userId: string;
-    phone?: string;
-    role: string;
-}
+const secret = () => new TextEncoder().encode(jwtSecret());
 
-export async function signToken(payload: JWTPayload): Promise<string> {
-    return new SignJWT(payload as unknown as Record<string, unknown>)
+export async function startSession(user: Pick<User, "id" | "sessionVersion">) {
+    const token = await new SignJWT({ v: user.sessionVersion })
         .setProtectedHeader({ alg: "HS256" })
+        .setSubject(user.id)
+        .setIssuer(ISSUER)
         .setIssuedAt()
-        .setExpirationTime("30d")
-        .sign(JWT_SECRET);
+        .setExpirationTime(`${DAYS}d`)
+        .sign(secret());
+
+    (await cookies()).set(COOKIE, token, {
+        httpOnly: true,
+        secure: isProd() && !process.env.ALLOW_INSECURE_COOKIES,
+        sameSite: "lax",
+        maxAge: DAYS * 24 * 60 * 60,
+        path: "/",
+        ...(process.env.COOKIE_DOMAIN ? { domain: process.env.COOKIE_DOMAIN } : {}),
+    });
 }
 
-export async function verifyToken(token: string): Promise<JWTPayload | null> {
+export async function endSession() {
+    (await cookies()).set(COOKIE, "", {
+        path: "/",
+        maxAge: 0,
+        ...(process.env.COOKIE_DOMAIN ? { domain: process.env.COOKIE_DOMAIN } : {}),
+    });
+}
+
+/**
+ * The signed-in user, read from the database on every request.
+ * Role, suspension and "sign out everywhere" take effect at once.
+ */
+export async function currentUser(): Promise<User | null> {
+    const token = (await cookies()).get(COOKIE)?.value;
+    if (!token) return null;
     try {
-        const { payload } = await jwtVerify(token, JWT_SECRET);
-        return payload as unknown as JWTPayload;
+        const { payload } = await jwtVerify(token, secret(), { issuer: ISSUER, algorithms: ["HS256"] });
+        if (!payload.sub) return null;
+        const user = await prisma.user.findUnique({ where: { id: payload.sub } });
+        if (!user || !user.isActive || user.sessionVersion !== payload.v) return null;
+        return user;
     } catch {
         return null;
     }
 }
 
-export async function getSession(): Promise<JWTPayload | null> {
-    const cookieStore = await cookies();
-    const token = cookieStore.get("prorank-token")?.value;
-    if (!token) return null;
-    return verifyToken(token);
-}
-
-export async function setSession(payload: JWTPayload): Promise<string> {
-    const token = await signToken(payload);
-    const cookieStore = await cookies();
-    const isProd = process.env.NODE_ENV === "production";
-    cookieStore.set("prorank-token", token, {
-        httpOnly: true,
-        secure: isProd,
-        sameSite: "lax",
-        maxAge: 30 * 24 * 60 * 60, // 30 days
-        path: "/",
-        ...(isProd ? { domain: ".prorank.in" } : {}),
-    });
-    return token;
-}
-
-/** Set session cookie on a NextResponse (for use in API route handlers) */
-export async function createSession(userId: string, role: string, res: NextResponse) {
-    const token = await signToken({ userId, role });
-    const isProd = process.env.NODE_ENV === "production";
-    res.cookies.set("prorank-token", token, {
-        httpOnly: true,
-        secure: isProd,
-        sameSite: "lax",
-        maxAge: 30 * 24 * 60 * 60,
-        path: "/",
-        ...(isProd ? { domain: ".prorank.in" } : {}),
-    });
-    return token;
-}
-
-export async function clearSession() {
-    const cookieStore = await cookies();
-    cookieStore.delete("prorank-token");
-}
+export const isAdmin = (user: Pick<User, "role">) => user.role === "ADMIN";
+export const isPartner = (user: Pick<User, "role">) =>
+    user.role === "FRANCHISE" || user.role === "MASTER_FRANCHISE" || user.role === "ADMIN";
