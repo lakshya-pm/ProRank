@@ -13,7 +13,7 @@ export function PhotoInput({ value, onChange, label = "Add photo" }: { value: st
         <div>
             <div className="flex items-center gap-3">
                 {value && <Image src={value} alt="" width={80} height={80} unoptimized className="size-20 rounded-md object-cover" />}
-                <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-md border border-line bg-paper px-4 py-2 font-medium focus-within:outline-3 focus-within:outline-[#e0a100] hover:bg-ground">
+                <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-md border border-line bg-paper px-4 py-2 font-semibold focus-within:outline-3 focus-within:outline-[#d97706] hover:bg-ground">
                     <Camera className="size-5" aria-hidden />
                     {busy ? "Uploading…" : value ? "Change photo" : label}
                     <input

@@ -3,7 +3,6 @@ import prisma from "@/lib/prisma";
 import { requireShop } from "@/lib/dashboard";
 import { configured } from "@/lib/env";
 import { connectedPlatforms } from "@/lib/growth";
-import { appUrl } from "@/lib/env";
 import { PageTitle } from "@/components/ui";
 import { Posts } from "./posts";
 
@@ -17,13 +16,12 @@ export default async function PostsPage() {
     ]);
     return (
         <>
-            <PageTitle title="Posts">Share them on WhatsApp, or publish to the accounts you connected.</PageTitle>
+            <PageTitle title="Posts">Short updates keep your profile active. Publish to the accounts you connected, or share on WhatsApp.</PageTitle>
             <Posts
                 key={shop.id}
                 shopId={shop.id}
                 connected={connected}
                 language={shop.postLanguage}
-                pageUrl={`${appUrl()}/m/${shop.market.slug}/${shop.slug}`}
                 ai={configured.ai()}
                 images={configured.images()}
                 posts={posts.map((p) => ({

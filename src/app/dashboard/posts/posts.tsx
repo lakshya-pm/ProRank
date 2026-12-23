@@ -28,7 +28,6 @@ interface Props {
     posts: Post[];
     connected: string[];
     language: string;
-    pageUrl: string;
     ai: boolean;
     images: boolean;
 }
@@ -42,13 +41,13 @@ export function Posts({ posts, ...props }: Props) {
     return (
         <div className="space-y-5">
             {open === "new" ? <Editor {...props} done={() => setOpen(null)} /> : <Button onClick={() => setOpen("new")}>Write a post</Button>}
-            {posts.length === 0 && open !== "new" && <Empty title="No posts yet">Tell buyers what is new, in season or back in stock.</Empty>}
+            {posts.length === 0 && open !== "new" && <Empty title="No posts yet">Tell customers what is new, in season or back in stock.</Empty>}
             {posts.map((post) =>
                 open === post.id ? (
                     <Editor key={post.id} {...props} post={post} done={() => setOpen(null)} />
                 ) : (
                     <Card key={post.id}>
-                        <p className="flex flex-wrap items-baseline gap-x-3 text-[15px]">
+                        <p className="flex flex-wrap items-baseline gap-x-3 text-sm">
                             <b className={cn(post.status === "FAILED" ? "text-bad" : post.status === "POSTED" ? "text-brand" : "text-warn")}>{STATUS[post.status] || post.status}</b>
                             <span className="text-quiet">
                                 {formatDate(post.date)}
@@ -71,10 +70,10 @@ export function Posts({ posts, ...props }: Props) {
                                 </Action>
                             )}
                             <a
-                                href={`https://wa.me/?text=${encodeURIComponent(`${post.caption}\n\n${props.pageUrl}`)}`}
+                                href={`https://wa.me/?text=${encodeURIComponent(post.caption)}`}
                                 target="_blank"
                                 rel="noopener"
-                                className="inline-flex min-h-11 items-center gap-2 rounded-md border border-line px-4 font-medium hover:bg-ground"
+                                className="inline-flex min-h-11 items-center gap-2 rounded-md border border-line px-4 font-semibold hover:bg-ground"
                             >
                                 <Share2 className="size-5" aria-hidden /> Share on WhatsApp
                             </a>
@@ -94,7 +93,7 @@ export function Posts({ posts, ...props }: Props) {
     );
 }
 
-function Editor({ shopId, connected, language, ai, images, post, done }: Omit<Props, "posts" | "pageUrl"> & { post?: Post; done: () => void }) {
+function Editor({ shopId, connected, language, ai, images, post, done }: Omit<Props, "posts"> & { post?: Post; done: () => void }) {
     const router = useRouter();
     const [topic, setTopic] = useState("");
     const [lang, setLang] = useState(language);
@@ -126,7 +125,7 @@ function Editor({ shopId, connected, language, ai, images, post, done }: Omit<Pr
                         hashtags: hashtags.split(/[\s,#]+/).filter(Boolean),
                         imageUrl,
                         platforms,
-                        // The browser's own time zone is used, so "6 pm" means 6 pm for the shopkeeper.
+                        // The browser's own time zone is used, so "6 pm" means 6 pm for the owner.
                         ...(when ? { scheduledFor: new Date(when).toISOString() } : {}),
                     };
                     ask("save", post ? `/api/posts/${post.id}` : `/api/shops/${shopId}/posts`, { method: post ? "PATCH" : "POST", body }, () => {
@@ -138,7 +137,7 @@ function Editor({ shopId, connected, language, ai, images, post, done }: Omit<Pr
                 {!post && (
                     <div className="rounded-md bg-ground p-4">
                         <Field label="What is it about?" hint={ai ? "Give the real price or offer if you want it in the post. The AI does not make them up." : "AI writing is not set up yet, so write the post yourself below."}>
-                            <input value={topic} onChange={(e) => setTopic(e.target.value)} maxLength={300} placeholder="Fresh Kashmiri almonds have arrived" className={inputClass} />
+                            <input value={topic} onChange={(e) => setTopic(e.target.value)} maxLength={300} placeholder="Free dental check-up this Saturday" className={inputClass} />
                         </Field>
                         <div className="mt-3 flex flex-wrap gap-2">
                             <select aria-label="Language" value={lang} onChange={(e) => setLang(e.target.value)} className={cn(inputClass, "w-auto")}>
@@ -179,7 +178,7 @@ function Editor({ shopId, connected, language, ai, images, post, done }: Omit<Pr
                 <PhotoInput value={imageUrl} onChange={setImageUrl} />
                 {connected.length > 0 ? (
                     <fieldset>
-                        <legend className="mb-1 font-medium">Post to</legend>
+                        <legend className="mb-1 font-semibold">Post to</legend>
                         <div className="flex flex-wrap gap-x-6 gap-y-2">
                             {connected.map((p) => (
                                 <label key={p} className="flex items-center gap-2">
@@ -200,7 +199,7 @@ function Editor({ shopId, connected, language, ai, images, post, done }: Omit<Pr
                     </fieldset>
                 ) : (
                     <p className="text-body">
-                        <Link href="/dashboard/google" className="text-brand underline">
+                        <Link href="/dashboard/connections" className="text-brand underline">
                             Connect Google, Facebook or Instagram
                         </Link>{" "}
                         to publish from here. You can share on WhatsApp without that.

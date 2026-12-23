@@ -9,7 +9,7 @@ const styles = {
     danger: "border border-bad/40 bg-paper text-bad hover:bg-bad-soft",
 };
 const base =
-    "inline-flex min-h-11 items-center justify-center gap-2 rounded-md px-4 py-2 font-medium leading-tight transition-colors disabled:cursor-not-allowed disabled:opacity-55";
+    "inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 py-2 font-semibold leading-tight transition-colors disabled:cursor-not-allowed disabled:opacity-55";
 
 type Look = { look?: keyof typeof styles };
 
@@ -22,21 +22,21 @@ export function LinkButton({ look = "primary", className, ...props }: ComponentP
 }
 
 export function Card({ className, ...props }: ComponentProps<"section">) {
-    return <section {...props} className={cn("rounded-lg border border-line bg-paper p-5", className)} />;
+    return <section {...props} className={cn("rounded-xl border border-line bg-paper p-5", className)} />;
 }
 
 export function Field({ label, hint, children, className }: { label: string; hint?: ReactNode; children: ReactNode; className?: string }) {
     return (
         <label className={cn("block", className)}>
-            <span className="mb-1 block font-medium">{label}</span>
+            <span className="mb-1 block font-semibold">{label}</span>
             {children}
-            {hint && <span className="mt-1 block text-[15px] text-quiet">{hint}</span>}
+            {hint && <span className="mt-1 block text-sm text-quiet">{hint}</span>}
         </label>
     );
 }
 
 export const inputClass =
-    "w-full min-h-11 rounded-md border border-[#b9c4be] bg-paper px-3 py-2 text-ink placeholder:text-[#8a958f] disabled:bg-ground";
+    "w-full min-h-11 rounded-md border border-[#bcc7c1] bg-paper px-3 py-2 text-ink placeholder:text-[#7d8983] disabled:bg-ground";
 
 export function Note({ tone = "info", children, className }: { tone?: "info" | "warn" | "bad"; children: ReactNode; className?: string }) {
     const tones = { info: "bg-brand-soft text-brand-dark", warn: "bg-warn-soft text-warn", bad: "bg-bad-soft text-bad" };
@@ -60,7 +60,7 @@ export function PageTitle({ title, children, action }: { title: string; children
     return (
         <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
             <div>
-                <h1 className="text-2xl font-bold leading-tight">{title}</h1>
+                <h1 className="text-2xl font-extrabold leading-tight tracking-tight">{title}</h1>
                 {children && <p className="mt-1 max-w-2xl text-body">{children}</p>}
             </div>
             {action}

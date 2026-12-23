@@ -42,7 +42,7 @@ export function ReviewCard({ review }: { review: Review }) {
         <Card>
             <p className="flex flex-wrap items-baseline justify-between gap-2">
                 <span className="font-bold">{review.reviewer}</span>
-                <span className="text-[15px] text-quiet">{formatDate(review.date)}</span>
+                <span className="text-sm text-quiet">{formatDate(review.date)}</span>
             </p>
             <p className="text-[#b36b00]" role="img" aria-label={`${review.rating} out of 5 stars`}>
                 {"★".repeat(review.rating)}

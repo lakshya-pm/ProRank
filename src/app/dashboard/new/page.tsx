@@ -1,22 +1,21 @@
 import type { Metadata } from "next";
-import prisma from "@/lib/prisma";
-import { isAdmin, isPartner } from "@/lib/auth";
+import { isPartner } from "@/lib/auth";
 import { requireUser } from "@/lib/dashboard";
+import { configured } from "@/lib/env";
 import { PageTitle } from "@/components/ui";
-import { NewShopForm } from "./form";
+import { NewBusiness } from "./form";
 
-export const metadata: Metadata = { title: "Add a shop" };
+export const metadata: Metadata = { title: "Add a business" };
 
-export default async function NewShopPage({ searchParams }: { searchParams: Promise<{ for?: string }> }) {
+export default async function NewBusinessPage({ searchParams }: { searchParams: Promise<{ for?: string }> }) {
     const user = await requireUser();
-    const forOther = isPartner(user) && (await searchParams).for === "shopkeeper";
-    const markets = await prisma.market.findMany({ where: { isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true, city: true } });
+    const forOther = isPartner(user) && (await searchParams).for === "owner";
     return (
         <>
-            <PageTitle title={forOther ? "Add a shopkeeper's shop" : "Add your shop"}>
-                {forOther ? "The shop belongs to this mobile number. The shopkeeper can sign in with it at any time." : "Start with these. You can add photos and products next."}
+            <PageTitle title={forOther ? "Add a business for its owner" : "Add your business"}>
+                {forOther ? "It belongs to the owner's mobile number. They can sign in with it at any time." : "Find it on Google Maps, so we know where to measure from."}
             </PageTitle>
-            <NewShopForm markets={markets} forOther={forOther} admin={isAdmin(user)} phone={/^\d{10}$/.test(user.phone) ? user.phone : ""} />
+            <NewBusiness forOther={forOther} lookup={configured.ranks()} />
         </>
     );
 }

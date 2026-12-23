@@ -45,8 +45,8 @@ export function Chat({ shopId, history }: { shopId: string; history: Line[] }) {
                 {busy && <p className="text-quiet">Thinking…</p>}
             </div>
             <div className="mt-3 flex flex-wrap gap-2">
-                {["How many people saw my shop?", "What should I do next?", "Show my new messages"].map((q) => (
-                    <button key={q} type="button" onClick={() => ask(q)} className="rounded-full border border-line px-3 py-1.5 text-[15px] hover:border-brand">
+                {["Where do I rank?", "What should I do next?", "Who is waiting for me?"].map((q) => (
+                    <button key={q} type="button" onClick={() => ask(q)} className="rounded-full border border-line px-3 py-1.5 text-sm hover:border-brand">
                         {q}
                     </button>
                 ))}

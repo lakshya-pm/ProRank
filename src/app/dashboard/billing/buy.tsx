@@ -4,8 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Check } from "lucide-react";
 import { api } from "@/lib/client";
-import { COIN_PACKS, PLANS, planPrice, type PlanId } from "@/lib/plans";
-import { cn, rupees } from "@/lib/utils";
+import { COIN_PACKS, money, PLANS, smallMoney, type Currency, type PlanId } from "@/lib/plans";
 import { Button, Card, Note } from "@/components/ui";
 
 interface Checkout {
@@ -29,9 +28,17 @@ const loadCheckout = () =>
         document.body.append(script);
     });
 
-export function Buy({ plan, online }: { plan: PlanId; online: boolean }) {
+interface Props {
+    plan: PlanId;
+    online: boolean;
+    currency: Currency;
+    /** Setup fees already paid, in paise or cents. */
+    setupPaid: number;
+}
+
+export function Buy({ plan, online, currency, setupPaid }: Props) {
     const router = useRouter();
-    const [months, setMonths] = useState<1 | 12>(1);
+    const [months, setMonths] = useState(1);
     const [busy, setBusy] = useState("");
     const [message, setMessage] = useState<{ tone: "info" | "bad"; text: string } | null>(null);
     const fail = (text: string) => {
@@ -42,7 +49,7 @@ export function Buy({ plan, online }: { plan: PlanId; online: boolean }) {
     const buy = async (kind: "COINS" | "PLAN", itemId: string) => {
         setBusy(itemId);
         setMessage(null);
-        const order = await api<{ orderId: string; amount: number; label: string; keyId: string }>("/api/payments/order", {
+        const order = await api<{ orderId: string; amount: number; currency: string; label: string; keyId: string }>("/api/payments/order", {
             body: { kind, itemId, ...(kind === "PLAN" ? { months } : {}) },
         });
         if (!order.success) return fail(order.error);
@@ -51,10 +58,10 @@ export function Buy({ plan, online }: { plan: PlanId; online: boolean }) {
             key: order.keyId,
             order_id: order.orderId,
             amount: order.amount,
-            currency: "INR",
+            currency: order.currency,
             name: "ProRank",
             description: order.label,
-            theme: { color: "#0b6b4f" },
+            theme: { color: "#047857" },
             modal: { ondismiss: () => setBusy("") },
             handler: async (paid: Checkout) => {
                 const result = await api("/api/payments/verify", {
@@ -70,55 +77,60 @@ export function Buy({ plan, online }: { plan: PlanId; online: boolean }) {
 
     return (
         <>
-            {!online && <Note>Online payment is not open yet. Pay us by UPI or cash, and we switch your plan on.</Note>}
+            {!online && <Note>Online payment is not open yet. Write to founder@prorank.in to pay by UPI, bank transfer or cash, and we switch your plan on.</Note>}
             {message && <Note tone={message.tone}>{message.text}</Note>}
             <Card>
                 <div className="flex flex-wrap items-center justify-between gap-3">
                     <h2 className="text-lg font-bold">Plans</h2>
-                    <div className="flex rounded-md border border-line p-0.5" role="group" aria-label="Pay for">
-                        {([1, 12] as const).map((m) => (
-                            <button
-                                key={m}
-                                type="button"
-                                aria-pressed={months === m}
-                                onClick={() => setMonths(m)}
-                                className={cn("min-h-10 rounded px-4", months === m && "bg-brand text-white")}
-                            >
-                                {m === 1 ? "1 month" : "1 year"}
-                            </button>
+                    <select aria-label="Pay for" value={months} onChange={(e) => setMonths(Number(e.target.value))} className="min-h-11 rounded-lg border border-line bg-paper px-3">
+                        {[1, 3, 6, 12].map((m) => (
+                            <option key={m} value={m}>
+                                {m === 1 ? "1 month" : `${m} months`}
+                            </option>
                         ))}
-                    </div>
+                    </select>
                 </div>
                 <div className="mt-4 grid gap-6 sm:grid-cols-2 sm:gap-0 sm:divide-x sm:divide-line">
-                    {(["shop", "plus"] as const).map((id) => (
-                        <div key={id} className="flex flex-col sm:px-5 sm:first:pl-0 sm:last:pr-0">
-                            <h3 className="font-bold">{PLANS[id].name}</h3>
-                            <p className="text-2xl font-bold">
-                                {rupees(planPrice(id, months))}
-                                <span className="text-base font-normal text-body"> for {months === 1 ? "1 month" : "1 year"}</span>
-                            </p>
-                            <ul className="mb-4 mt-2 flex-1 space-y-1">
-                                {PLANS[id].features.map((f) => (
-                                    <li key={f} className="flex gap-2 leading-snug">
-                                        <Check className="mt-0.5 size-5 shrink-0 text-brand" aria-hidden /> {f}
-                                    </li>
-                                ))}
-                            </ul>
-                            <Button disabled={!online || !!busy} onClick={() => buy("PLAN", id)} look={id === "shop" ? "primary" : "plain"}>
-                                {busy === id ? "Opening…" : plan === id ? "Add more time" : `Get ${PLANS[id].name}`}
-                            </Button>
-                        </div>
-                    ))}
+                    {(["starter", "full"] as const).map((id) => {
+                        const { monthly, setup } = PLANS[id].price[currency];
+                        const due = Math.max(0, setup * 100 - setupPaid);
+                        return (
+                            <div key={id} className="flex flex-col sm:px-5 sm:first:pl-0 sm:last:pr-0">
+                                <h3 className="font-bold">{PLANS[id].name}</h3>
+                                <p className="text-2xl font-extrabold tracking-tight">
+                                    {money(monthly, currency)}
+                                    <span className="text-base font-normal tracking-normal text-body"> a month</span>
+                                </p>
+                                <p className="text-body">{due > 0 ? `and ${smallMoney(due, currency)} once for setup` : "Setup is already paid"}</p>
+                                <ul className="mb-4 mt-3 flex-1 space-y-1">
+                                    {PLANS[id].features.map((f) => (
+                                        <li key={f} className="flex gap-2 leading-snug">
+                                            <Check className="mt-0.5 size-5 shrink-0 text-brand" aria-hidden /> {f}
+                                        </li>
+                                    ))}
+                                </ul>
+                                <Button disabled={!online || !!busy} onClick={() => buy("PLAN", id)} look={id === "full" ? "primary" : "plain"}>
+                                    {busy === id ? "Opening…" : `${plan === id ? "Add time" : "Pay"}: ${smallMoney(monthly * months * 100 + due, currency)}`}
+                                </Button>
+                            </div>
+                        );
+                    })}
                 </div>
+                <p className="mt-5 border-t border-line pt-4 text-body">
+                    Three or more locations?{" "}
+                    <a href="mailto:founder@prorank.in" className="text-brand underline">
+                        Ask us for one price
+                    </a>
+                </p>
             </Card>
             <Card>
                 <h2 className="text-lg font-bold">Coins</h2>
-                <p className="text-body">For AI writing and pictures. They do not expire.</p>
+                <p className="text-body">For AI writing, pictures and extra rank maps. They do not expire.</p>
                 <ul className="mt-2 divide-y divide-line">
                     {COIN_PACKS.map((p) => (
                         <li key={p.id} className="flex items-center justify-between gap-3 py-3">
                             <span>
-                                <b>{p.coins.toLocaleString("en-IN")} coins</b> for {rupees(p.price)}
+                                <b>{p.coins.toLocaleString("en-IN")} coins</b> for {money(p[currency], currency)}
                             </span>
                             <Button look="plain" disabled={!online || !!busy} onClick={() => buy("COINS", p.id)}>
                                 {busy === p.id ? "Opening…" : "Buy"}

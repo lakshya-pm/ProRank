@@ -1,96 +1,167 @@
 "use client";
 
-import { useState } from "react";
-import { CATEGORIES } from "@/lib/categories";
+import { useState, useSyncExternalStore } from "react";
 import { api } from "@/lib/client";
+import { COUNTRIES } from "@/lib/countries";
+import { CHECKED } from "@/components/free-check";
+import { ListingList, type FoundListing } from "@/components/listing-list";
 import { Button, Card, Field, inputClass, Note } from "@/components/ui";
 import { chooseShop } from "../shell";
 
-interface Props {
-    markets: { id: string; name: string; city: string }[];
-    forOther: boolean;
-    admin: boolean;
-    phone: string;
-}
+/** What the visitor already picked in the free check on the home page. */
+const useChecked = (): { listing: FoundListing; term: string; area: string; country: string } | null => {
+    const saved = useSyncExternalStore(
+        () => () => {},
+        () => sessionStorage.getItem(CHECKED),
+        () => null,
+    );
+    return saved ? JSON.parse(saved) : null;
+};
 
-export function NewShopForm({ markets, forOther, admin, phone }: Props) {
+export function NewBusiness({ forOther, lookup }: { forOther: boolean; lookup: boolean }) {
+    const checked = useChecked();
+    const [picked, setPicked] = useState<FoundListing | "none" | null>(null);
+    const [where, setWhere] = useState({ name: "", city: "", country: "IN" });
+    const [found, setFound] = useState<FoundListing[] | null>(null);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState("");
-    const [owner, setOwner] = useState("");
 
-    if (markets.length === 0) return <Note tone="warn">No market is open yet. {admin ? "Add one on the admin page first." : "Please check back soon."}</Note>;
+    const chosen = picked ?? (forOther ? null : checked?.listing) ?? (lookup ? null : "none");
+    const listing = chosen === "none" ? null : chosen;
+    const fromCheck = !!listing && listing === checked?.listing;
+    // "Andheri West, Mumbai" is in Mumbai.
+    const city = (fromCheck ? checked.area : where.city).split(",").pop()!.trim();
+
+    if (!chosen) {
+        return (
+            <Card>
+                <form
+                    className="space-y-4"
+                    onSubmit={async (e) => {
+                        e.preventDefault();
+                        setBusy(true);
+                        setError("");
+                        const result = await api<{ listings: FoundListing[] }>("/api/audit/find", { body: { name: where.name, area: where.city, country: where.country } });
+                        setBusy(false);
+                        if (result.success) setFound(result.listings);
+                        else setError(result.error);
+                    }}
+                >
+                    <Field label="Business name">
+                        <input required minLength={2} maxLength={80} value={where.name} onChange={(e) => setWhere({ ...where, name: e.target.value })} className={inputClass} />
+                    </Field>
+                    <div className="grid gap-4 sm:grid-cols-2">
+                        <Field label="Area and city">
+                            <input required minLength={2} maxLength={60} value={where.city} onChange={(e) => setWhere({ ...where, city: e.target.value })} className={inputClass} />
+                        </Field>
+                        <Field label="Country">
+                            <CountrySelect value={where.country} onChange={(country) => setWhere({ ...where, country })} />
+                        </Field>
+                    </div>
+                    {error && <Note tone="bad">{error}</Note>}
+                    <Button type="submit" disabled={busy}>
+                        {busy ? "Looking on Google Maps…" : "Find it"}
+                    </Button>
+                </form>
+                {found && (
+                    <div className="mt-5 border-t border-line pt-3">
+                        <ListingList listings={found} action={(l) => <Button onClick={() => setPicked(l)}>{forOther ? "This one" : "This is mine"}</Button>} />
+                    </div>
+                )}
+                <Button look="quiet" className="mt-3" onClick={() => setPicked("none")}>
+                    It is not on Google Maps yet
+                </Button>
+            </Card>
+        );
+    }
+
     return (
         <Card>
+            {listing && (
+                <Note className="mb-5 flex flex-wrap items-center justify-between gap-2">
+                    <span>
+                        <b>{listing.name}</b>, {listing.address}
+                    </span>
+                    {lookup && (
+                        <Button
+                            look="quiet"
+                            onClick={() => {
+                                sessionStorage.removeItem(CHECKED);
+                                setPicked(null);
+                                if (checked) location.reload();
+                            }}
+                        >
+                            Change
+                        </Button>
+                    )}
+                </Note>
+            )}
             <form
                 className="space-y-5"
                 onSubmit={async (e) => {
                     e.preventDefault();
-                    const { visited, ...fields } = Object.fromEntries(new FormData(e.currentTarget));
+                    const fields = Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>;
+                    const { term, ...rest } = fields;
                     setBusy(true);
                     setError("");
                     const result = await api<{ shop: { id: string } }>("/api/shops", {
-                        body: { ...fields, ...(forOther ? { ownerPhone: owner, visited: visited === "on" } : {}) },
+                        body: { ...rest, ...(term ? { term } : {}), ...(listing ? { ticket: listing.ticket } : {}) },
                     });
                     if (!result.success) {
                         setBusy(false);
                         return setError(result.error);
                     }
+                    sessionStorage.removeItem(CHECKED);
                     chooseShop(result.shop.id);
-                    location.href = "/dashboard/products";
+                    location.href = listing ? "/dashboard/ranking" : "/dashboard";
                 }}
             >
                 {forOther && (
-                    <Field label="Shopkeeper's mobile number">
-                        <input required type="tel" value={owner} onChange={(e) => setOwner(e.target.value)} className={inputClass} />
+                    <Field label="Owner's mobile number">
+                        <input name="ownerPhone" required type="tel" className={inputClass} />
                     </Field>
                 )}
-                <Field label="Shop name">
-                    <input name="name" required maxLength={80} className={inputClass} />
-                </Field>
-                <Field label="Name in Hindi or Marathi (optional)">
-                    <input name="localName" maxLength={80} lang="hi" className={inputClass} />
-                </Field>
                 <div className="grid gap-5 sm:grid-cols-2">
-                    <Field label="Market">
-                        <select name="marketId" required className={inputClass}>
-                            {markets.map((m) => (
-                                <option key={m.id} value={m.id}>
-                                    {m.name}, {m.city}
-                                </option>
-                            ))}
+                    <Field label="Business name">
+                        <input name="name" required maxLength={80} defaultValue={listing?.name.slice(0, 80) || where.name} className={inputClass} />
+                    </Field>
+                    <Field label="What kind of business is it?">
+                        <input name="category" required maxLength={60} defaultValue={listing?.category || ""} placeholder="Dentist, saree shop, AC repair" className={inputClass} />
+                    </Field>
+                    <Field label="City">
+                        <input name="city" required maxLength={60} defaultValue={city} className={inputClass} />
+                    </Field>
+                    <Field label="Country">
+                        <select name="country" defaultValue={fromCheck ? checked.country : where.country} className={inputClass}>
+                            <CountryOptions />
                         </select>
-                    </Field>
-                    <Field label="What does the shop sell?">
-                        <select name="category" required defaultValue="" className={inputClass}>
-                            <option value="" disabled>
-                                Choose
-                            </option>
-                            {CATEGORIES.map((c) => (
-                                <option key={c}>{c}</option>
-                            ))}
-                        </select>
-                    </Field>
-                    <Field label="Shop number">
-                        <input name="shopNumber" maxLength={40} className={inputClass} />
-                    </Field>
-                    <Field label="Lane or section">
-                        <input name="lane" maxLength={80} className={inputClass} />
                     </Field>
                 </div>
-                <Field label="WhatsApp number for buyers" hint="Everyone can see this number on the shop page.">
-                    <input name="whatsapp" type="tel" required key={owner} defaultValue={forOther ? owner : phone} className={inputClass} />
-                </Field>
-                {forOther && admin && (
-                    <label className="flex items-start gap-3">
-                        <input type="checkbox" name="visited" className="mt-1 size-5 accent-brand" />
-                        <span>I am at the shop and checked these details. Put it live now.</span>
-                    </label>
+                {listing && (
+                    <Field label="What do customers type to find you?" hint="We check your position for this search. You can change it later.">
+                        <input name="term" required minLength={3} maxLength={60} defaultValue={fromCheck ? checked.term : ""} placeholder="dentist near me" className={inputClass} />
+                    </Field>
                 )}
                 {error && <Note tone="bad">{error}</Note>}
-                <Button type="submit" disabled={busy} className="w-full text-lg sm:w-auto sm:px-8">
-                    {busy ? "Saving…" : "Save and add products"}
+                <Button type="submit" disabled={busy}>
+                    {busy ? "Adding…" : "Add business"}
                 </Button>
             </form>
         </Card>
+    );
+}
+
+const CountryOptions = () =>
+    Object.entries(COUNTRIES).map(([code, c]) => (
+        <option key={code} value={code}>
+            {c.name}
+        </option>
+    ));
+
+function CountrySelect({ value, onChange }: { value: string; onChange: (code: string) => void }) {
+    return (
+        <select value={value} onChange={(e) => onChange(e.target.value)} className={inputClass}>
+            <CountryOptions />
+        </select>
     );
 }
