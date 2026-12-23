@@ -1,10 +1,4 @@
 -- CreateEnum
-CREATE TYPE "SellsAs" AS ENUM ('RETAIL', 'WHOLESALE', 'BOTH');
-
--- CreateEnum
-CREATE TYPE "ShopStatus" AS ENUM ('DRAFT', 'PENDING', 'LIVE', 'REJECTED', 'SUSPENDED');
-
--- CreateEnum
 CREATE TYPE "PaymentStatus" AS ENUM ('CREATED', 'PAID');
 
 -- AlterTable
@@ -18,7 +12,11 @@ ALTER TABLE "Otp" ADD COLUMN     "attempts" INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE "Post" ADD COLUMN     "shopId" TEXT;
 
 -- AlterTable
-ALTER TABLE "Review" ADD COLUMN     "replyDraft" TEXT;
+ALTER TABLE "Review" ADD COLUMN     "replyDraft" TEXT,
+ADD COLUMN     "syncedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+
+-- AlterTable
+ALTER TABLE "Transaction" ADD COLUMN     "currency" TEXT NOT NULL DEFAULT 'INR';
 
 -- AlterTable
 ALTER TABLE "AgentLog" ADD COLUMN     "shopId" TEXT;
@@ -33,71 +31,76 @@ CREATE TABLE "RateLimit" (
 );
 
 -- CreateTable
-CREATE TABLE "Market" (
-    "id" TEXT NOT NULL,
-    "slug" TEXT NOT NULL,
-    "name" TEXT NOT NULL,
-    "localName" TEXT,
-    "city" TEXT NOT NULL,
-    "state" TEXT NOT NULL,
-    "description" TEXT,
-    "isActive" BOOLEAN NOT NULL DEFAULT true,
-    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-
-    CONSTRAINT "Market_pkey" PRIMARY KEY ("id")
-);
-
--- CreateTable
-CREATE TABLE "MarketSearch" (
-    "id" TEXT NOT NULL,
-    "marketId" TEXT NOT NULL,
-    "term" TEXT NOT NULL,
-    "day" DATE NOT NULL,
-    "count" INTEGER NOT NULL DEFAULT 0,
-    "results" INTEGER NOT NULL DEFAULT 0,
-
-    CONSTRAINT "MarketSearch_pkey" PRIMARY KEY ("id")
-);
-
--- CreateTable
 CREATE TABLE "Shop" (
     "id" TEXT NOT NULL,
-    "slug" TEXT NOT NULL,
     "code" TEXT NOT NULL,
-    "marketId" TEXT NOT NULL,
     "ownerId" TEXT NOT NULL,
     "addedById" TEXT,
     "locationId" TEXT,
     "name" TEXT NOT NULL,
-    "localName" TEXT,
     "category" TEXT NOT NULL,
     "description" TEXT,
-    "sellsAs" "SellsAs" NOT NULL DEFAULT 'RETAIL',
-    "minOrder" TEXT,
-    "shopNumber" TEXT,
-    "lane" TEXT,
-    "landmark" TEXT,
-    "whatsapp" TEXT,
+    "address" TEXT,
+    "city" TEXT,
+    "country" TEXT NOT NULL DEFAULT 'IN',
     "phone" TEXT,
-    "languages" TEXT[],
+    "whatsapp" TEXT,
+    "website" TEXT,
     "hours" JSONB,
     "photoUrl" TEXT,
     "signColor" TEXT NOT NULL DEFAULT 'green',
     "googlePlaceId" TEXT,
     "googleReviewUrl" TEXT,
-    "autoReply" BOOLEAN NOT NULL DEFAULT false,
+    "lat" DOUBLE PRECISION,
+    "lng" DOUBLE PRECISION,
+    "listing" JSONB,
+    "listingAt" TIMESTAMP(3),
+    "rankRadius" INTEGER NOT NULL DEFAULT 1000,
     "autopilot" BOOLEAN NOT NULL DEFAULT true,
+    "autoReply" BOOLEAN NOT NULL DEFAULT false,
     "autoPost" BOOLEAN NOT NULL DEFAULT false,
-    "lastAutopilotAt" TIMESTAMP(3),
+    "postsPerWeek" INTEGER NOT NULL DEFAULT 3,
     "postLanguage" TEXT NOT NULL DEFAULT 'English',
-    "status" "ShopStatus" NOT NULL DEFAULT 'DRAFT',
-    "visitedAt" TIMESTAMP(3),
-    "reviewNote" TEXT,
+    "lastAutopilotAt" TIMESTAMP(3),
+    "waPhoneId" TEXT,
+    "waToken" TEXT,
+    "agentOn" BOOLEAN NOT NULL DEFAULT false,
+    "agentNotes" TEXT,
+    "isActive" BOOLEAN NOT NULL DEFAULT true,
     "isExample" BOOLEAN NOT NULL DEFAULT false,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
     CONSTRAINT "Shop_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "SearchTerm" (
+    "id" TEXT NOT NULL,
+    "shopId" TEXT NOT NULL,
+    "text" TEXT NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "SearchTerm_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "RankScan" (
+    "id" TEXT NOT NULL,
+    "shopId" TEXT NOT NULL,
+    "term" TEXT NOT NULL,
+    "size" INTEGER NOT NULL,
+    "radius" INTEGER NOT NULL,
+    "cells" JSONB NOT NULL,
+    "found" INTEGER NOT NULL,
+    "top3" INTEGER NOT NULL,
+    "average" DOUBLE PRECISION NOT NULL,
+    "rating" DOUBLE PRECISION,
+    "reviews" INTEGER,
+    "rivals" JSONB NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "RankScan_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
@@ -117,6 +120,35 @@ CREATE TABLE "Product" (
 );
 
 -- CreateTable
+CREATE TABLE "Conversation" (
+    "id" TEXT NOT NULL,
+    "shopId" TEXT NOT NULL,
+    "customer" TEXT NOT NULL,
+    "name" TEXT,
+    "needsOwner" BOOLEAN NOT NULL DEFAULT false,
+    "reason" TEXT,
+    "isLead" BOOLEAN NOT NULL DEFAULT false,
+    "readAt" TIMESTAMP(3),
+    "customerAt" TIMESTAMP(3) NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "Conversation_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "ConversationMessage" (
+    "id" TEXT NOT NULL,
+    "conversationId" TEXT NOT NULL,
+    "from" TEXT NOT NULL,
+    "text" TEXT NOT NULL,
+    "failed" BOOLEAN NOT NULL DEFAULT false,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "ConversationMessage_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
 CREATE TABLE "ShopEvent" (
     "id" TEXT NOT NULL,
     "shopId" TEXT NOT NULL,
@@ -131,7 +163,6 @@ CREATE TABLE "ShopEvent" (
 CREATE TABLE "ShopMessage" (
     "id" TEXT NOT NULL,
     "shopId" TEXT NOT NULL,
-    "kind" TEXT NOT NULL,
     "name" TEXT,
     "phone" TEXT,
     "message" TEXT NOT NULL,
@@ -162,7 +193,9 @@ CREATE TABLE "PaymentOrder" (
     "itemId" TEXT NOT NULL,
     "months" INTEGER NOT NULL DEFAULT 0,
     "coins" INTEGER NOT NULL DEFAULT 0,
+    "currency" TEXT NOT NULL DEFAULT 'INR',
     "amount" INTEGER NOT NULL,
+    "setup" INTEGER NOT NULL DEFAULT 0,
     "method" TEXT NOT NULL DEFAULT 'RAZORPAY',
     "status" "PaymentStatus" NOT NULL DEFAULT 'CREATED',
     "recordedBy" TEXT,
@@ -173,28 +206,34 @@ CREATE TABLE "PaymentOrder" (
 );
 
 -- CreateIndex
-CREATE UNIQUE INDEX "Market_slug_key" ON "Market"("slug");
-
--- CreateIndex
-CREATE UNIQUE INDEX "MarketSearch_marketId_term_day_key" ON "MarketSearch"("marketId", "term", "day");
-
--- CreateIndex
 CREATE UNIQUE INDEX "Shop_code_key" ON "Shop"("code");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "Shop_locationId_key" ON "Shop"("locationId");
 
 -- CreateIndex
-CREATE INDEX "Shop_marketId_status_category_idx" ON "Shop"("marketId", "status", "category");
+CREATE UNIQUE INDEX "Shop_waPhoneId_key" ON "Shop"("waPhoneId");
 
 -- CreateIndex
 CREATE INDEX "Shop_ownerId_idx" ON "Shop"("ownerId");
 
 -- CreateIndex
-CREATE UNIQUE INDEX "Shop_marketId_slug_key" ON "Shop"("marketId", "slug");
+CREATE UNIQUE INDEX "SearchTerm_shopId_text_key" ON "SearchTerm"("shopId", "text");
+
+-- CreateIndex
+CREATE INDEX "RankScan_shopId_term_createdAt_idx" ON "RankScan"("shopId", "term", "createdAt");
 
 -- CreateIndex
 CREATE INDEX "Product_shopId_sort_idx" ON "Product"("shopId", "sort");
+
+-- CreateIndex
+CREATE INDEX "Conversation_shopId_updatedAt_idx" ON "Conversation"("shopId", "updatedAt");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "Conversation_shopId_customer_key" ON "Conversation"("shopId", "customer");
+
+-- CreateIndex
+CREATE INDEX "ConversationMessage_conversationId_createdAt_idx" ON "ConversationMessage"("conversationId", "createdAt");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "ShopEvent_shopId_type_day_key" ON "ShopEvent"("shopId", "type", "day");
@@ -221,12 +260,6 @@ CREATE INDEX "Post_status_scheduledFor_idx" ON "Post"("status", "scheduledFor");
 ALTER TABLE "Post" ADD CONSTRAINT "Post_shopId_fkey" FOREIGN KEY ("shopId") REFERENCES "Shop"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "MarketSearch" ADD CONSTRAINT "MarketSearch_marketId_fkey" FOREIGN KEY ("marketId") REFERENCES "Market"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "Shop" ADD CONSTRAINT "Shop_marketId_fkey" FOREIGN KEY ("marketId") REFERENCES "Market"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
-
--- AddForeignKey
 ALTER TABLE "Shop" ADD CONSTRAINT "Shop_ownerId_fkey" FOREIGN KEY ("ownerId") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
@@ -236,7 +269,19 @@ ALTER TABLE "Shop" ADD CONSTRAINT "Shop_addedById_fkey" FOREIGN KEY ("addedById"
 ALTER TABLE "Shop" ADD CONSTRAINT "Shop_locationId_fkey" FOREIGN KEY ("locationId") REFERENCES "Location"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
+ALTER TABLE "SearchTerm" ADD CONSTRAINT "SearchTerm_shopId_fkey" FOREIGN KEY ("shopId") REFERENCES "Shop"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "RankScan" ADD CONSTRAINT "RankScan_shopId_fkey" FOREIGN KEY ("shopId") REFERENCES "Shop"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
 ALTER TABLE "Product" ADD CONSTRAINT "Product_shopId_fkey" FOREIGN KEY ("shopId") REFERENCES "Shop"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "Conversation" ADD CONSTRAINT "Conversation_shopId_fkey" FOREIGN KEY ("shopId") REFERENCES "Shop"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "ConversationMessage" ADD CONSTRAINT "ConversationMessage_conversationId_fkey" FOREIGN KEY ("conversationId") REFERENCES "Conversation"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "ShopEvent" ADD CONSTRAINT "ShopEvent_shopId_fkey" FOREIGN KEY ("shopId") REFERENCES "Shop"("id") ON DELETE CASCADE ON UPDATE CASCADE;

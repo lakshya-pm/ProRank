@@ -14,7 +14,7 @@ export const requireUser = cache(async (): Promise<User> => {
     return user;
 });
 
-const full = { market: true, products: { orderBy: { sort: "asc" as const } }, owner: { select: { coinBalance: true, phone: true } } };
+const full = { products: { orderBy: { sort: "asc" as const } }, terms: { orderBy: { createdAt: "asc" as const } }, owner: { select: { coinBalance: true, phone: true } } };
 
 /** The shops this person manages, and the one they are working on now. */
 export const myShops = cache(async () => {
@@ -22,13 +22,13 @@ export const myShops = cache(async () => {
     const shops = await prisma.shop.findMany({
         where: managedShopsWhere(user),
         orderBy: { createdAt: "asc" },
-        select: { id: true, name: true, status: true },
+        select: { id: true, name: true, city: true },
     });
     const chosen = (await cookies()).get(SHOP_COOKIE)?.value;
     let activeId = shops.find((s) => s.id === chosen)?.id ?? shops[0]?.id;
     // Admins can open any shop to help its owner.
     if (chosen && isAdmin(user) && activeId !== chosen) {
-        const other = await prisma.shop.findUnique({ where: { id: chosen }, select: { id: true, name: true, status: true } });
+        const other = await prisma.shop.findUnique({ where: { id: chosen }, select: { id: true, name: true, city: true } });
         if (other) {
             shops.unshift(other);
             activeId = other.id;

@@ -1,9 +1,10 @@
-import type { Prisma } from "@prisma/client";
+import type { Prisma, User } from "@prisma/client";
 import prisma from "./prisma";
 import { endpoints } from "./env";
 import { ApiError } from "./http";
 import { hmac, safeEqual } from "./secrets";
-import { COIN_PACKS, PLANS, isPlanId, planPrice, type PlanId } from "./plans";
+import { indianMobile } from "./utils";
+import { COIN_PACKS, PLANS, isPlanId, type Currency, type PlanId } from "./plans";
 
 // ─── Plans ───
 
@@ -49,42 +50,61 @@ export async function withCoins<T>(userId: string, cost: number, description: st
 export interface OrderRequest {
     kind: "COINS" | "PLAN";
     itemId: string;
-    months?: 1 | 12;
+    months?: number;
+    currency: Currency;
 }
 
-/** What an order costs and gives. Decided on the server from the price list. */
-export function priceOrder({ kind, itemId, months = 1 }: OrderRequest) {
+/**
+ * What an order costs and gives, in paise or cents. Decided on the server from the price list.
+ * `agreed` is a total settled in person, used instead of the list price. Only admins can pass it.
+ * `setupPaid` is what this customer already paid for setup, so moving to a bigger plan costs only the difference.
+ */
+export function priceOrder({ kind, itemId, months = 1, currency }: OrderRequest, setupPaid = 0, agreed?: number) {
     if (kind === "COINS") {
         const pack = COIN_PACKS.find((p) => p.id === itemId);
         if (!pack) throw new ApiError(400, "That coin pack does not exist");
-        return { amount: pack.price * 100, coins: pack.coins, months: 0, label: `${pack.coins} coins` };
+        return { amount: pack[currency] * 100, setup: 0, coins: pack.coins, months: 0, label: `${pack.coins} coins` };
     }
-    if (!isPlanId(itemId) || itemId === "free") throw new ApiError(400, "That plan does not exist");
+    const plan = isPlanId(itemId) ? PLANS[itemId] : null;
+    if (!plan || itemId === "free") throw new ApiError(400, "That plan does not exist");
+    if (!Number.isInteger(months) || months < 1 || months > 12) throw new ApiError(400, "Choose 1 to 12 months");
+    const bought = { coins: plan.coinsPerMonth * months, months };
+    const length = months === 1 ? "1 month" : `${months} months`;
+    const due = Math.max(0, (plan.price?.[currency].setup ?? 0) * 100 - setupPaid);
+    // An agreed total settles the setup too, even at a discount, so it is not asked for again.
+    if (agreed !== undefined) return { ...bought, amount: agreed, setup: due, label: `${plan.name} plan, ${length}` };
+    if (!plan.price) throw new ApiError(400, "Enterprise has no fixed price. Please talk to us.");
+    const { monthly } = plan.price[currency];
     return {
-        amount: planPrice(itemId, months) * 100,
-        coins: PLANS[itemId].coinsPerMonth * months,
-        months,
-        label: `${PLANS[itemId].name} plan, ${months === 12 ? "1 year" : "1 month"}`,
+        amount: monthly * months * 100 + due,
+        setup: due,
+        ...bought,
+        label: `${plan.name} plan, ${length}${due ? " with setup" : ""}`,
     };
 }
 
+/** Businesses in India pay in rupees, everybody else in dollars. */
+export async function currencyFor(user: Pick<User, "id" | "phone">): Promise<Currency> {
+    const shop = await prisma.shop.findFirst({ where: { ownerId: user.id }, orderBy: { createdAt: "asc" }, select: { country: true } });
+    if (shop) return shop.country === "IN" ? "INR" : "USD";
+    // Only Indian numbers can sign in by phone.
+    return indianMobile(user.phone) ? "INR" : "USD";
+}
+
+export async function setupPaid(userId: string, currency: Currency): Promise<number> {
+    const paid = await prisma.paymentOrder.aggregate({ where: { userId, currency, status: "PAID" }, _sum: { setup: true } });
+    return paid._sum.setup || 0;
+}
+
 export async function createGatewayOrder(userId: string, request: OrderRequest) {
-    const priced = priceOrder(request);
-    const order = await prisma.paymentOrder.create({
-        data: {
-            userId,
-            kind: request.kind,
-            itemId: request.itemId,
-            amount: priced.amount,
-            coins: priced.coins,
-            months: priced.months,
-        },
-    });
+    const { label, ...priced } = priceOrder(request, await setupPaid(userId, request.currency));
+    const { kind, itemId, currency } = request;
+    const order = await prisma.paymentOrder.create({ data: { userId, kind, itemId, currency, ...priced } });
     const auth = Buffer.from(`${process.env.RAZORPAY_KEY_ID}:${process.env.RAZORPAY_KEY_SECRET}`).toString("base64");
     const res = await fetch(`${endpoints.razorpay()}/orders`, {
         method: "POST",
         headers: { Authorization: `Basic ${auth}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ amount: priced.amount, currency: "INR", receipt: order.id, notes: { order: order.id } }),
+        body: JSON.stringify({ amount: priced.amount, currency, receipt: order.id, notes: { order: order.id } }),
         signal: AbortSignal.timeout(15_000),
     });
     if (!res.ok) {
@@ -93,7 +113,7 @@ export async function createGatewayOrder(userId: string, request: OrderRequest) 
     }
     const gateway = (await res.json()) as { id: string };
     await prisma.paymentOrder.update({ where: { id: order.id }, data: { gatewayId: gateway.id } });
-    return { orderId: gateway.id, amount: priced.amount, label: priced.label };
+    return { orderId: gateway.id, amount: priced.amount, currency, label };
 }
 
 /** Checks the signature Razorpay gives the browser after a payment. */
@@ -135,7 +155,7 @@ export async function fulfilOrder(where: { id: string } | { gatewayId: string },
             endDate.setMonth(endDate.getMonth() + order.months);
             const data = {
                 planId: order.itemId,
-                cycle: order.months === 12 ? ("YEARLY" as const) : ("MONTHLY" as const),
+                cycle: "MONTHLY" as const,
                 startDate: extend ? current.startDate : now,
                 endDate,
                 status: "ACTIVE" as const,
@@ -151,10 +171,11 @@ export async function fulfilOrder(where: { id: string } | { gatewayId: string },
                 userId: order.userId,
                 type: order.kind === "PLAN" ? "SUB_BUY" : "COIN_BUY",
                 amount: order.amount,
+                currency: order.currency,
                 coins: order.coins,
                 description:
                     order.kind === "PLAN" && isPlanId(order.itemId)
-                        ? `${PLANS[order.itemId].name} plan, ${order.months === 12 ? "1 year" : "1 month"}`
+                        ? `${PLANS[order.itemId].name} plan, ${order.months === 1 ? "1 month" : `${order.months} months`}${order.setup ? " with setup" : ""}`
                         : `${order.coins} coins`,
                 refId: paymentId || order.id,
             },

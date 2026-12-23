@@ -1,5 +1,7 @@
 import { z } from "zod";
-import { CATEGORIES, DAYS, LANGUAGES, SIGN_COLORS } from "./categories";
+import { DAYS, LANGUAGES, RADII, SIGN_COLORS } from "./categories";
+import { COUNTRIES, fullNumber, type Country } from "./countries";
+import { ApiError } from "./http";
 import { indianMobile } from "./utils";
 import { isOwnPhoto } from "./storage";
 
@@ -22,7 +24,7 @@ const text = (max: number, label: string) =>
         .max(max, `${label} can be up to ${max} characters`)
         .transform((v) => v || null)
         .nullable();
-const optionalMobile = z.union([z.literal("").transform(() => null), z.null(), mobile]);
+
 export const photo = z.union([
     z.literal("").transform(() => null),
     z.null(),
@@ -35,37 +37,72 @@ const dayHours = z
     .refine(([open, close]) => open < close, "Closing time must be after opening time")
     .nullable();
 
+const link = z.union([
+    z.literal("").transform(() => null),
+    z.null(),
+    z
+        .string()
+        .trim()
+        .max(300)
+        .transform((v) => (/^https?:\/\//i.test(v) ? v : `https://${v}`))
+        .refine((v) => URL.canParse(v) && new URL(v).hostname.includes("."), "That web address does not look right"),
+]);
+
 export const shopFields = z.object({
-    name: z.string().trim().min(2, "Enter the shop's name").max(80, "The name can be up to 80 characters"),
-    localName: text(80, "The name"),
-    category: z.enum(CATEGORIES, "Choose what the shop sells"),
-    description: text(700, "The description"),
-    sellsAs: z.enum(["RETAIL", "WHOLESALE", "BOTH"]),
-    minOrder: text(80, "The minimum order"),
-    shopNumber: text(40, "The shop number"),
-    lane: text(80, "The lane"),
-    landmark: text(80, "The landmark"),
-    whatsapp: optionalMobile,
-    phone: optionalMobile,
-    languages: z.array(z.string().max(30)).max(8),
+    name: z.string().trim().min(2, "Enter the business name").max(80, "The name can be up to 80 characters"),
+    category: z.string().trim().min(2, "Say what kind of business it is").max(60),
+    description: text(750, "The description"),
+    address: text(200, "The address"),
+    city: text(60, "The city"),
+    country: z.enum(Object.keys(COUNTRIES) as [Country]),
+    /** Checked against the country in `contactNumbers`. */
+    phone: text(20, "The phone number"),
+    whatsapp: text(20, "The WhatsApp number"),
+    website: link,
     hours: z.partialRecord(z.enum(DAYS.map(([key]) => key)), dayHours).nullable(),
     photoUrl: photo,
     signColor: z.enum(Object.keys(SIGN_COLORS) as [keyof typeof SIGN_COLORS]),
+    rankRadius: z.number().int().refine((r) => (RADII as readonly number[]).includes(r), "Choose a size from the list"),
     postLanguage: z.enum(LANGUAGES),
+    postsPerWeek: z.number().int().min(0).max(7),
     autopilot: z.boolean(),
     autoReply: z.boolean(),
     autoPost: z.boolean(),
+    agentOn: z.boolean(),
+    agentNotes: text(3000, "The notes"),
 });
+
+/** Writes phone numbers in full, such as +919800000001, or says which one is wrong. */
+export function contactNumbers<T extends { phone?: string | null; whatsapp?: string | null }>(fields: T, country: string): T {
+    const result = { ...fields };
+    for (const key of ["phone", "whatsapp"] as const) {
+        if (!fields[key]) continue;
+        const number = fullNumber(fields[key], country);
+        if (!number) throw new ApiError(400, key === "phone" ? "That phone number does not look right" : "That WhatsApp number does not look right");
+        result[key] = number;
+    }
+    return result;
+}
+
+/** A listing picked from a search, see ticket.ts. */
+export const ticket = z.string().max(4000).optional();
+
+export const searchTerm = z
+    .string()
+    .trim()
+    .toLowerCase()
+    .transform((t) => t.replace(/\s+/g, " "))
+    .pipe(z.string().min(3, "Write what a customer would type").max(60, "Please keep the search under 60 characters"));
 
 export const newShop = shopFields
     .partial()
     .required({ name: true, category: true })
-    .extend({ marketId: z.string().min(1, "Choose a market"), ownerPhone: mobile.optional(), visited: z.boolean().optional() });
+    .extend({ ownerPhone: mobile.optional(), ticket, term: searchTerm.optional() });
 
 export const productFields = z.object({
     name: z.string().trim().min(2, "Enter the product's name").max(80, "The name can be up to 80 characters"),
     localName: text(80, "The name"),
-    /** Rupees in, paise stored. */
+    /** Rupees or dollars in, paise or cents stored. */
     price: z.union([
         z.null(),
         z.literal("").transform(() => null),
@@ -93,7 +130,7 @@ export function parseProductList(list: string): { name: string; price: number | 
         const line = raw.replace(/^[\s•*\-\d.)]{0,4}(?=\p{L})/u, "").trim();
         if (!line) continue;
         const match = line.match(
-            /^(.*?)[\s:,\-–=]*(?:₹|rs\.?|inr)?\s*(\d[\d,]*(?:\.\d{1,2})?)\s*(?:\/-)?\s*(?:(?:\/|per\s+)\s*([\p{L}\p{M}\d ]{1,20}))?$/iu,
+            /^(.*?)[\s:,\-–=]*(?:₹|\$|£|rs\.?|inr|aed)?\s*(\d[\d,]*(?:\.\d{1,2})?)\s*(?:\/-)?\s*(?:(?:\/|per\s+)\s*([\p{L}\p{M}\d ]{1,20}))?$/iu,
         );
         let name = line;
         let price: number | null = null;

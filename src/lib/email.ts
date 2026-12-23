@@ -18,9 +18,12 @@ function transport() {
 export const escapeHtml = (text: string) =>
     text.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
+const button = (path: string, label: string) =>
+    `<p><a href="${appUrl()}${path}" style="background:#047857;color:#fff;padding:10px 18px;border-radius:8px;text-decoration:none">${label}</a></p>`;
+
 const page = (title: string, body: string) => `
 <div style="font-family:Arial,sans-serif;max-width:480px;margin:0 auto;color:#1b2420;border:1px solid #dfe5e1;border-radius:8px;overflow:hidden">
-  <div style="background:#0b6b4f;color:#fff;padding:16px 24px;font-size:18px;font-weight:bold">ProRank</div>
+  <div style="background:#047857;color:#fff;padding:16px 24px;font-size:18px;font-weight:bold">ProRank</div>
   <div style="padding:24px;font-size:15px;line-height:1.6"><h1 style="font-size:20px;margin:0 0 12px">${title}</h1>${body}</div>
 </div>`;
 
@@ -59,18 +62,48 @@ export const sendPartnerApplication = (a: { name: string; phone: string; city: s
         ),
     });
 
-export const sendWeeklyReport = (
-    to: string,
-    shop: string,
-    n: { views: number; contacts: number; scans: number; messages: number; drafts: number },
-) =>
+export const sendHandoffEmail = (to: string, shop: string, m: { customer: string; text: string; reason: string; isLead: boolean }) =>
     sendEmail({
         to,
-        subject: `${shop.replace(/[\r\n]/g, " ")}: your week on ProRank`,
+        subject: `${m.isLead ? "Someone wants to buy" : "A customer is waiting"}: ${shop.replace(/[\r\n]/g, " ")}`,
+        html: page(
+            m.isLead ? "Someone wants to buy" : "A customer needs you",
+            `<p><b>${escapeHtml(m.customer)}</b> wrote on WhatsApp:</p>
+             <p style="border-left:3px solid #10b981;padding-left:12px">${escapeHtml(m.text.slice(0, 600))}</p>
+             <p>${escapeHtml(m.reason)}</p>${button("/dashboard/whatsapp", "Reply now")}`,
+        ),
+    });
+
+export interface WeeklyReport {
+    searches: { term: string; top3: number; places: number; average: number; change: string | null }[];
+    rating: number | null;
+    reviews: number | null;
+    unanswered: number;
+    waiting: number;
+    drafts: number;
+    next: string[];
+}
+
+export const sendWeeklyReport = (to: string, shop: string, r: WeeklyReport) =>
+    sendEmail({
+        to,
+        subject: `${shop.replace(/[\r\n]/g, " ")}: your week on Google`,
         html: page(
             `This week at ${escapeHtml(shop)}`,
-            `<p><b>${n.views}</b> page views<br><b>${n.contacts}</b> taps on WhatsApp, call or directions<br><b>${n.scans}</b> QR scans</p>
-             <p>${n.messages ? `<b>${n.messages}</b> new message${n.messages === 1 ? "" : "s"} to answer. ` : ""}${n.drafts ? `<b>${n.drafts}</b> draft${n.drafts === 1 ? "" : "s"} waiting for you.` : ""}</p>
-             <p><a href="${appUrl()}/dashboard" style="background:#0b6b4f;color:#fff;padding:10px 18px;border-radius:6px;text-decoration:none">Open your shop</a></p>`,
+            [
+                ...r.searches.map(
+                    (s) => `<p><b>${escapeHtml(s.term)}</b><br>In the top 3 at ${s.top3} of ${s.places} places, average position ${s.average}.${s.change ? ` ${s.change}.` : ""}</p>`,
+                ),
+                r.reviews === null ? "" : `<p>Google rating <b>${r.rating ?? "none yet"}</b> from <b>${r.reviews}</b> reviews.</p>`,
+                `<p>${[
+                    r.unanswered && `${r.unanswered} reviews without a reply`,
+                    r.waiting && `${r.waiting} WhatsApp chats waiting for you`,
+                    r.drafts && `${r.drafts} drafts to check`,
+                ]
+                    .filter(Boolean)
+                    .join("<br>")}</p>`,
+                r.next.length ? `<p><b>Next:</b><br>${r.next.map(escapeHtml).join("<br>")}</p>` : "",
+                button("/dashboard", "Open ProRank"),
+            ].join(""),
         ),
     });

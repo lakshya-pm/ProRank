@@ -48,7 +48,7 @@ model User {
   growthRoadmap GrowthRoadmap?
   chatMessages  ChatMessage[]
 
-  // Market directory
+  // Shops
   shops         Shop[]         @relation("ShopOwner")
   shopsAdded    Shop[]         @relation("ShopAddedBy")
   paymentOrders PaymentOrder[]
@@ -226,6 +226,8 @@ model Review {
   repliedAt   DateTime?
   isAutoReply Boolean   @default(false)
   createdAt   DateTime  @default(now())
+  /// Google allows its review text to be kept for 30 days, so it is refreshed or removed by then.
+  syncedAt    DateTime  @default(now())
 
   location Location @relation(fields: [locationId], references: [id])
 }
@@ -388,6 +390,7 @@ model Transaction {
   userId      String
   type        TxnType
   amount      Int
+  currency    String   @default("INR")
   coins       Int      @default(0)
   description String
   refId       String?
@@ -543,114 +546,122 @@ enum TaskRunStatus {
   FAILED
 }
 
-// ═══════ MARKETS & SHOPS ═══════
-/// A physical market, such as Crawford Market.
-model Market {
-  id          String   @id @default(cuid())
-  slug        String   @unique
-  name        String
-  localName   String?
-  city        String
-  state       String
-  description String?
-  isActive    Boolean  @default(true)
-  createdAt   DateTime @default(now())
-
-  shops    Shop[]
-  searches MarketSearch[]
-}
-
-/// What buyers typed into a market's search box, counted per day. No personal data.
-model MarketSearch {
-  id       String   @id @default(cuid())
-  marketId String
-  term     String
-  day      DateTime @db.Date
-  count    Int      @default(0)
-  /// Shops found the last time this was searched.
-  results  Int      @default(0)
-
-  market Market @relation(fields: [marketId], references: [id], onDelete: Cascade)
-
-  @@unique([marketId, term, day])
-}
-
+// ═══════ SHOPS ═══════
+/// A business using ProRank: one address, one Google listing.
 model Shop {
-  id              String     @id @default(cuid())
-  slug            String
-  /// Short code printed in the shop's QR codes. Never changes.
-  code            String     @unique
-  marketId        String
-  ownerId         String
-  addedById       String?
+  id          String  @id @default(cuid())
+  /// Short code printed in the QR codes. Never changes.
+  code        String  @unique
+  ownerId     String
+  addedById   String?
   /// Linked Google Business Profile location, once the owner connects Google.
-  locationId      String?    @unique
-  name            String
-  localName       String?
-  category        String
-  description     String?
-  sellsAs         SellsAs    @default(RETAIL)
-  minOrder        String?
-  shopNumber      String?
-  lane            String?
-  landmark        String?
-  whatsapp        String?
-  phone           String?
-  languages       String[]
+  locationId  String? @unique
+  name        String
+  category    String
+  description String?
+  address     String?
+  city        String?
+  /// Two letters, such as IN.
+  country     String  @default("IN")
+  phone       String?
+  whatsapp    String?
+  website     String?
   /// { mon: ["10:00","20:00"] | null, ... }
-  hours           Json?
-  photoUrl        String?
-  signColor       String     @default("green")
+  hours       Json?
+  photoUrl    String?
+  signColor   String  @default("green")
+
+  /// The listing on Google Maps, and where rank checks are centred.
   googlePlaceId   String?
   googleReviewUrl String?
-  autoReply       Boolean    @default(false)
-  autopilot       Boolean    @default(true)
-  /// Publish autopilot's posts without waiting for approval.
-  autoPost        Boolean    @default(false)
+  lat             Float?
+  lng             Float?
+  /// The public listing as last looked up: rating, reviews, photos and so on.
+  listing         Json?
+  listingAt       DateTime?
+  /// Metres from the shop to the edge of the rank map.
+  rankRadius      Int       @default(1000)
+
+  autopilot       Boolean   @default(true)
+  /// Send replies to 4 and 5-star reviews without asking.
+  autoReply       Boolean   @default(false)
+  /// Publish posts without asking.
+  autoPost        Boolean   @default(false)
+  postsPerWeek    Int       @default(3)
+  postLanguage    String    @default("English")
   lastAutopilotAt DateTime?
-  postLanguage    String     @default("English")
-  status          ShopStatus @default(DRAFT)
-  /// Set when someone from ProRank visited the shop in person.
-  visitedAt       DateTime?
-  reviewNote      String?
-  isExample       Boolean    @default(false)
-  createdAt       DateTime   @default(now())
-  updatedAt       DateTime   @updatedAt
 
-  market   Market        @relation(fields: [marketId], references: [id])
-  owner    User          @relation("ShopOwner", fields: [ownerId], references: [id])
-  addedBy  User?         @relation("ShopAddedBy", fields: [addedById], references: [id])
-  location Location?     @relation(fields: [locationId], references: [id], onDelete: SetNull)
-  products Product[]
-  events   ShopEvent[]
-  messages ShopMessage[]
-  posts    Post[]
+  /// The WhatsApp number customers write to. Meta's id for it, not the number itself.
+  waPhoneId  String? @unique
+  /// Encrypted. Empty when the number is in ProRank's own WhatsApp account.
+  waToken    String?
+  agentOn    Boolean @default(false)
+  /// What the assistant may tell customers, in the owner's words: delivery, returns, payment, common questions.
+  agentNotes String?
 
-  @@unique([marketId, slug])
-  @@index([marketId, status, category])
+  isActive  Boolean  @default(true)
+  isExample Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  owner         User           @relation("ShopOwner", fields: [ownerId], references: [id])
+  addedBy       User?          @relation("ShopAddedBy", fields: [addedById], references: [id])
+  location      Location?      @relation(fields: [locationId], references: [id], onDelete: SetNull)
+  products      Product[]
+  events        ShopEvent[]
+  messages      ShopMessage[]
+  posts         Post[]
+  terms         SearchTerm[]
+  scans         RankScan[]
+  conversations Conversation[]
+
   @@index([ownerId])
 }
 
-enum SellsAs {
-  RETAIL
-  WHOLESALE
-  BOTH
+/// Something customers type into Google Maps, such as "dentist near me".
+model SearchTerm {
+  id        String   @id @default(cuid())
+  shopId    String
+  text      String
+  createdAt DateTime @default(now())
+
+  shop Shop @relation(fields: [shopId], references: [id], onDelete: Cascade)
+
+  @@unique([shopId, text])
 }
 
-enum ShopStatus {
-  DRAFT
-  PENDING
-  LIVE
-  REJECTED
-  SUSPENDED
+/// One rank check: the same search made from a grid of places around the shop.
+model RankScan {
+  id        String   @id @default(cuid())
+  shopId    String
+  term      String
+  /// Places on each side of the grid: 3 or 5.
+  size      Int
+  radius    Int
+  /// The shop's position at each place, row by row from the north-west. Null means not in the first 20.
+  cells     Json
+  found     Int
+  top3      Int
+  /// Average position. A place where the shop was not found counts as 21.
+  average   Float
+  rating    Float?
+  reviews   Int?
+  /// The businesses that showed up most, with their rating and reviews.
+  rivals    Json
+  createdAt DateTime @default(now())
+
+  shop Shop @relation(fields: [shopId], references: [id], onDelete: Cascade)
+
+  @@index([shopId, term, createdAt])
 }
 
+/// What the shop sells. The WhatsApp assistant answers from this list, and posts are written about it.
 model Product {
   id        String   @id @default(cuid())
   shopId    String
   name      String
   localName String?
-  /// Price in paise. Empty means "ask for price".
+  /// Price in the smallest unit of the shop's currency. Empty means "ask for price".
   price     Int?
   unit      String?
   photoUrl  String?
@@ -661,6 +672,43 @@ model Product {
   shop Shop @relation(fields: [shopId], references: [id], onDelete: Cascade)
 
   @@index([shopId, sort])
+}
+
+/// A customer's WhatsApp chat with the shop.
+model Conversation {
+  id         String    @id @default(cuid())
+  shopId     String
+  /// The customer's WhatsApp number, with country code.
+  customer   String
+  name       String?
+  /// Set when a person has to answer. The assistant stays quiet until it is cleared.
+  needsOwner Boolean   @default(false)
+  reason     String?
+  isLead     Boolean   @default(false)
+  readAt     DateTime?
+  /// WhatsApp lets a business answer freely for 24 hours after this.
+  customerAt DateTime
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  shop  Shop                  @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  lines ConversationMessage[]
+
+  @@unique([shopId, customer])
+  @@index([shopId, updatedAt])
+}
+
+model ConversationMessage {
+  id             String   @id @default(cuid())
+  conversationId String
+  from           String // "CUSTOMER" | "AI" | "OWNER"
+  text           String
+  failed         Boolean  @default(false)
+  createdAt      DateTime @default(now())
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId, createdAt])
 }
 
 /// Daily totals per shop. Individual visitors are not recorded.
@@ -676,11 +724,10 @@ model ShopEvent {
   @@unique([shopId, type, day])
 }
 
-/// Private messages from customers: feedback from the QR page and enquiries from the shop page.
+/// Private notes from customers, left on the QR page.
 model ShopMessage {
   id        String    @id @default(cuid())
   shopId    String
-  kind      String
   name      String?
   phone     String?
   message   String
@@ -712,7 +759,10 @@ model PaymentOrder {
   itemId     String
   months     Int           @default(0)
   coins      Int           @default(0)
-  amount     Int // paise
+  currency   String        @default("INR")
+  /// Total in paise or cents, with the setup fee included.
+  amount     Int
+  setup      Int           @default(0)
   method     String        @default("RAZORPAY") // or "CASH", "UPI", "BANK"
   status     PaymentStatus @default(CREATED)
   recordedBy String?

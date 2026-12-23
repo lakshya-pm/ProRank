@@ -26,7 +26,7 @@ export async function syncReviews(shopId: string): Promise<{ added: number; tota
         await prisma.review.upsert({
             where: { externalId },
             create: { externalId, locationId: shop.location.id, ...review },
-            update: { rating: review.rating, content: review.content, reply: review.reply, repliedAt: review.repliedAt },
+            update: { rating: review.rating, content: review.content, reply: review.reply, repliedAt: review.repliedAt, syncedAt: new Date() },
         });
     }
     return { added, total: reviews.length };

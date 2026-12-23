@@ -1,51 +1,78 @@
 /**
  * Prices and limits. This is the only place to change them.
- * Amounts are in rupees. The server reads these when an order is created.
+ * Whole rupees and dollars. The server reads these when an order is created.
  */
+export type Currency = "INR" | "USD";
+
 export const PLANS = {
     free: {
         name: "Free",
-        monthly: 0,
-        yearly: 0,
-        products: 15,
-        shops: 1,
+        tagline: "See where you stand",
+        price: null,
         coinsPerMonth: 0,
-        autopilot: false,
-        features: [
-            "Your shop in the market directory",
-            "Your own shop page with 15 products",
-            "WhatsApp, call and directions buttons",
-            "Google review QR poster to print",
-        ],
-    },
-    shop: {
-        name: "Shop",
-        monthly: 499,
-        yearly: 4990,
-        products: 150,
         shops: 1,
+        terms: 1,
+        products: 20,
+        replies: false,
+        agent: false,
+        social: false,
+        features: ["Audit of your Google listing", "A rank map for one search", "Google review QR poster"],
+    },
+    starter: {
+        name: "Starter",
+        tagline: "Review Engine",
+        price: { INR: { setup: 35_000, monthly: 8_000 }, USD: { setup: 499, monthly: 99 } },
         coinsPerMonth: 500,
-        autopilot: true,
+        shops: 1,
+        terms: 1,
+        products: 100,
+        replies: true,
+        agent: false,
+        social: false,
         features: [
-            "Everything in Free, with 150 products",
-            "Weekly autopilot: posts and review replies written for you",
-            "500 AI coins every month",
-            "Compare your Google rating with nearby shops",
+            "Google review monitoring",
+            "A reply written for every review",
+            "Review QR and link, the same for every customer",
+            "Weekly rank map for one search",
+            "Weekly report by email",
         ],
     },
-    plus: {
-        name: "Shop Plus",
-        monthly: 1499,
-        yearly: 14990,
-        products: 1000,
-        shops: 5,
-        coinsPerMonth: 2000,
-        autopilot: true,
+    full: {
+        name: "Full Automation",
+        tagline: "Reviews, WhatsApp, Maps and social",
+        price: { INR: { setup: 65_000, monthly: 15_000 }, USD: { setup: 799, monthly: 199 } },
+        coinsPerMonth: 2_000,
+        shops: 1,
+        terms: 5,
+        products: 1_000,
+        replies: true,
+        agent: true,
+        social: true,
         features: [
-            "Everything in Shop, for up to 5 shops",
-            "1,000 products in each shop",
-            "2,000 AI coins every month",
-            "We set up your shop page and Google profile with you",
+            "Everything in Starter",
+            "AI WhatsApp agent, day and night, in Hindi and English",
+            "Hot leads passed to you",
+            "Weekly rank maps for 5 searches, with the businesses above you",
+            "Up to one post a day for Google, Facebook and Instagram",
+            "Product catalogue the agent answers from",
+        ],
+    },
+    enterprise: {
+        name: "Enterprise",
+        tagline: "3 or more locations",
+        price: null,
+        coinsPerMonth: 10_000,
+        shops: 50,
+        terms: 10,
+        products: 5_000,
+        replies: true,
+        agent: true,
+        social: true,
+        features: [
+            "Everything in Full Automation, for each location",
+            "All locations on one page",
+            "Assistant notes for each location",
+            "Weekly rank maps for 10 searches at each location",
         ],
     },
 } as const;
@@ -54,21 +81,15 @@ export type PlanId = keyof typeof PLANS;
 export const isPlanId = (id: string): id is PlanId => Object.hasOwn(PLANS, id);
 
 export const COIN_PACKS = [
-    { id: "starter", coins: 500, price: 199 },
-    { id: "value", coins: 1500, price: 499 },
-    { id: "pro", coins: 5000, price: 1499 },
+    { id: "small", coins: 500, INR: 499, USD: 9 },
+    { id: "large", coins: 2_500, INR: 1_999, USD: 29 },
 ] as const;
 
-export const COIN_COSTS = {
-    CAPTION: 10,
-    IMAGE: 50,
-    REPLY: 5,
-    NEARBY: 10,
-} as const;
+export const COIN_COSTS = { CAPTION: 10, IMAGE: 50, REPLY: 5, RANK: 10 } as const;
 
 export const WELCOME_COINS = 100;
 
-/** "10 months' price for 12" and so on, worked out from the numbers above. */
-export function planPrice(plan: PlanId, months: 1 | 12): number {
-    return months === 12 ? PLANS[plan].yearly : PLANS[plan].monthly;
-}
+export const money = (amount: number, currency: Currency) =>
+    `${currency === "INR" ? "₹" : "$"}${amount.toLocaleString(currency === "INR" ? "en-IN" : "en-US", { maximumFractionDigits: 2 })}`;
+/** The same, for amounts kept in paise or cents. */
+export const smallMoney = (amount: number, currency: string) => money(amount / 100, currency === "USD" ? "USD" : "INR");
