@@ -4,12 +4,9 @@
 
 ProRank checks where a business really shows up when people nearby search for what it sells. Then it helps with the work that counts: reviews, the Google profile, regular posts, and quick answers on WhatsApp. Each week it checks again and shows what changed.
 
-<p align="center">
-  <img src="docs/ranking.png" alt="A rank map: the position on Google Maps from 25 places around the business" width="72%" />
-  <img src="docs/phone-home.png" alt="The owner's home page on a phone" width="22%" />
-</p>
+[![ProRank demo: a free ranking check, the weekly rank map, a review reply, and the WhatsApp assistant](docs/demo.gif)](docs/demo.mp4)
 
-*The business in these pictures is a made-up example, and so are its numbers.*
+*[Watch the full video](docs/demo.mp4) (52 seconds). The clinic is made up, and Google, WhatsApp and the AI are simulated.*
 
 ## What it does
 
@@ -35,7 +32,34 @@ ProRank checks where a business really shows up when people nearby search for wh
 - Add a business while standing in it, look after several locations, and record cash and UPI payments
 - Plans in rupees and dollars, all in [`src/lib/plans.ts`](src/lib/plans.ts)
 
+<p align="center">
+  <img src="docs/phone-home.png" alt="The owner's home page on a phone" width="30%" />
+  &nbsp;&nbsp;
+  <img src="docs/phone-whatsapp.png" alt="A WhatsApp chat that the assistant handed to the owner" width="30%" />
+</p>
+
 Nobody can promise a position: [Google says](https://support.google.com/business/answer/7091) it can't be bought or requested. ProRank shows measured positions, or says that it has none yet. AI text that contains a price or number the owner did not give is thrown away, and the coins for it are returned.
+
+## How it works
+
+```mermaid
+flowchart LR
+    Owner[Owner] --> App[ProRank]
+    Customer[Customer on WhatsApp] <--> App
+    App -->|searches from 25 places| Maps[Google Maps results]
+    App <-->|reviews, posts, profile| Google[Google Business Profile]
+    App -->|posts| Meta[Facebook and Instagram]
+    App --> AI[AI model] --> Check{A number the owner<br/>did not give?}
+    Check -->|no| Use[Posted, sent, or shown to the owner]
+    Check -->|yes| Drop[Thrown away]
+    Daily[Daily job] --> App
+```
+
+Each text the AI writes for the public goes through that check in the code first. A daily job runs the weekly maps, the autopilot posts and the email report.
+
+## State of the project
+
+The app is complete and covered by 99 tests, which run on every push. The tests use stand-ins for the outside services, so it still has to be tried with real Google, WhatsApp, payment and AI accounts. It has no customers yet.
 
 ## Built with
 
